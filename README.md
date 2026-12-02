@@ -8,7 +8,7 @@ Next.js dashboard for student requests, with live data from every project in a K
 ```bash
 nvm use                       # Node 22 (see .nvmrc)
 npm install
-cp .env.example .env.local    # then set KANEO_API_TOKEN
+cp .env.example .env.local    # then set KANEO_API_TOKEN (the only required value)
 npm run dev                   # http://localhost:3000
 ```
 
@@ -20,6 +20,7 @@ Production: `npm run build && npm start`.
 src/
   lib/
     env.ts               settings from .env.local, validated with zod
+    defaults.ts          non-secret settings in code (API URL, workspace ids, project names); .env only needs the secrets (KANEO_API_TOKEN, KANEO_WEBHOOK_SECRET, CHATBOT_DASHBOARD_TOKEN). Public repo: never put a secret here
     open-requests.ts     home page's «Шийдвэрлээгүй хүсэлт» list (Kaneo + chatbot late requests → rows, totals); pure, no student names by design
     tasks-progress.ts    «Ажлын явц» maths (tasks + columns + members → totals, per project, per person); pure, no network
     kaneo/
@@ -33,8 +34,8 @@ src/
       client.ts          GET from the chatbot backend; cached with "use cache"
     live.ts              open SSE streams (one process, in memory)
     dashboard.ts         all dashboard numbers (date-fns, Ulaanbaatar time)
-  components/            one file per widget; only TodayPie uses Recharts; PageCycle rotates pages of the open-request list (tv/useRotation.ts)
-  app/page.tsx           reads ?period=7d|1m|6m&source=all|app|chatbot and renders the widgets: left the open-request list (what is NOT resolved, big, 8 rows per page, pages rotate), right the four KPI cards and the top types / rejection reasons; TV-sized: `.home-tv` makes 1em follow the screen, so all home components use em, never px text (tests/home-tv-scale.test.mjs)
+  components/            one file per widget; only TodayPie uses Recharts; AutoScroll scrolls the open-request list down in a loop (lib/auto-scroll.ts; SCROLL_SECONDS_PER_ROW in lib/timing.ts), OpenWeeks is the weekly backlog bars
+  app/page.tsx           reads ?period=7d|1m|6m&source=all|app|chatbot and renders the widgets: left the open-request list (what is NOT resolved, big, auto-scrolling) with the weekly backlog bars under it, right the four KPI cards and the top types / rejection reasons; TV-sized: `.home-tv` makes 1em follow the screen, so all home components use em, never px text (tests/home-tv-scale.test.mjs)
   app/tasks/             «Ажлын явц» page (/tasks) + its loading.tsx / error.tsx; reads ?project=<id>&assignee=<user id|none>&tv=0
   components/tv/         the TV view of /tasks: TvShell (full screen, em units), TvTopBar, TvHero, TvLanes, TvPeople, TvLate, StackBar, Rotator
   app/api/kaneo/webhook  Kaneo → drop caches → tell open pages
@@ -76,6 +77,13 @@ failure the header says «Чатботын өгөгдөл авахад алда�
 тохируулаагүй/эрхгүй» when the backend answers 404 — no service token set there — or 401 — wrong
 token). The page never fails because of it.
 
+Weekly backlog bars: they ignore the period switch and need ~8 weeks of chatbot days, so the page
+makes one extra `period=6m` chatbot call (cached like the other). If that call fails the bars show
+«7 хоногийн мэдээлэл авч чадсангүй»; a past week the chatbot's daily list does not reach is left
+out, never guessed. Caveats: the chatbot's `daily[]` has no cancellations, so past weeks undercount
+by requests cancelled later (exact once the backend adds a daily cancelled count); Kaneo uses each
+card's last close time, so a card that was reopened or archived shows its latest state, not its history.
+
 Chatbot API semantics to know: «Шийдвэрлэсэн» is requests that reached DONE only (APPROVED /
 APPLYING still count as open); a request can have several rejection reasons, so the reason counts
 may add up to more than «Татгалзсан»; the backend does not drop test submissions
@@ -83,6 +91,7 @@ may add up to more than «Татгалзсан»; the backend does not drop test
 
 | Widget | Kaneo source | Chatbot API source |
 |---|---|---|
+| 7 хоног бүрийн эцэст шийдвэрлээгүй байсан (bars) | replayed from each card's created / closed date: open at a week's end = created by then and not closed by then (Mon–Sun, Ulaanbaatar time; the newest week ends now) | today's `totals.open` walked back by the daily `arrived − resolved − rejected` of `daily[]` |
 | Ирсэн / Шийдвэрлэсэн / Татгалзсан | task `status` (`done`, `rejected`, others = open) | `totals.arrived / resolved / rejected` (rejected = staff rejections + rule refusals) |
 | Хамгийн их ирсэн хүсэлтүүд | the `**Хүсэлт:**` (or older `**Хүсэлтийн төрөл:**`) line in the description | `by_type[].arrived`, shown as `№number title` so it adds up with Kaneo's |
 | Татгалзсан шалтгаанууд | red labels on the task | `rejection_reasons[]` counts, zero rows hidden (failed rule → «Төлбөрийн өртэй», …; a person → «Ажилтан татгалзсан») |

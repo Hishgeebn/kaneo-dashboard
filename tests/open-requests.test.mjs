@@ -1,8 +1,7 @@
 // Run with `npm test`. The home page's open-request list: pure maths, no network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isClosedLate, isOverdue, openBoard } from "../src/lib/open-requests.ts";
-import { paginate } from "../src/lib/tasks-progress.ts";
+import { isClosedLate, isOverdue, openBoard, openByWeek } from "../src/lib/open-requests.ts";
 
 const NOW = new Date("2026-12-02T04:00:00Z"); // 12:00 in Ulaanbaatar
 const days = (n) => new Date(NOW.getTime() + n * 86_400_000);
@@ -82,11 +81,6 @@ test("empty backlog gives total 0, overdue 0, no rows", () => {
   assert.deepEqual(board, { total: 0, overdue: 0, rows: [], unlisted: 0 });
 });
 
-test("9 open rows make 2 pages of 8 and 1", () => {
-  const board = openBoard(Array.from({ length: 9 }, (_, i) => req(i + 1)), null, NOW);
-  assert.deepEqual(paginate(board.rows, 8).map((p) => p.length), [8, 1]);
-});
-
 test("leaves out resolved and rejected requests from rows and total", () => {
   const board = openBoard([req(1), req(2, { outcome: "resolved", closedAt: days(-1) }), req(3, { outcome: "rejected", closedAt: days(-1) })], null, NOW);
   assert.deepEqual(board.rows.map((r) => r.number), [1]);
@@ -127,4 +121,76 @@ test("kpi closedLate counts only requests closed after their due date", () => {
   assert.equal(isClosedLate(req(2, { outcome: "resolved", dueAt: days(-2), closedAt: days(-5) })), false); // on time
   assert.equal(isClosedLate(req(3, { dueAt: days(-5) })), false); // still open: not closed late
   assert.equal(isClosedLate(req(4, { outcome: "resolved", dueAt: null, closedAt: days(-1) })), false); // no due date
+});
+
+// ---- openByWeek: NOW is Wednesday 2026-12-02 (Ulaanbaatar). Weeks run Monday to Sunday. ----
+const at = (iso) => new Date(iso); // UTC instants; Ulaanbaatar is UTC+8
+// Week ends (Sunday 23:59:59.999 UB): 11-29 (1 back), 11-22, 11-15, 11-08, ...
+const WEEK_BACK = (n) => new Date(NOW.getTime() - n * 7 * 86_400_000);
+const botWeeks = (open, daily, extra = {}) => ({ ...bot({ open, ...extra }), daily });
+const day = (date, arrived, resolved = 0, rejected = 0) => ({ date, arrived, resolved, rejected });
+
+test("last week bar equals openBoard total for Kaneo plus chatbot", () => {
+  const b = botWeeks(10, [day("2026-10-01", 0), day("2026-12-01", 3, 1, 0)]);
+  const reqs = [req(1), req(2, { createdAt: days(-1) })];
+  const weeks = openByWeek(reqs, b, NOW);
+  assert.equal(weeks.at(-1).open, openBoard(reqs, b, NOW).total);
+  assert.equal(weeks.at(-1).current, true);
+  assert.equal(weeks.at(-1).label, "Энэ 7 хоног");
+  assert.equal(weeks.length, 8);
+  assert.equal(weeks[0].label, "10/12"); // oldest week starts Monday 10-12
+});
+
+test("card created in week 3 and closed in week 5 counts in weeks 3 and 4 only", () => {
+  // weeks are numbered 1..8 oldest first: week n starts Monday 2026-10-12 + 7(n-1) days
+  const created = at("2026-10-28T04:00:00Z"); // week 3 (10-26..11-01)
+  const closed = at("2026-11-11T04:00:00Z"); // week 5 (11-09..11-15)
+  const weeks = openByWeek([req(1, { createdAt: created, outcome: "resolved", closedAt: closed })], null, NOW);
+  assert.deepEqual(weeks.map((w) => w.open), [0, 0, 1, 1, 0, 0, 0, 0]);
+});
+
+test("chatbot backlog goes back by daily arrived minus resolved minus rejected", () => {
+  // open now 10; since Sunday 11-29: 12-01 had +4 -1 -1 = +2, 12-02 had +1 => 3 more now than at last week's end
+  const daily = [day("2026-10-01", 0), day("2026-11-30", 0), day("2026-12-01", 4, 1, 1), day("2026-12-02", 1)];
+  const weeks = openByWeek([], botWeeks(10, daily), NOW);
+  assert.equal(weeks.at(-1).open, 10);
+  assert.equal(weeks.at(-2).open, 7);
+});
+
+test("card created Monday 00:30 Ulaanbaatar (Sunday UTC) belongs to the new week", () => {
+  const created = at("2026-11-29T16:30:00Z"); // Mon 2026-11-30 00:30 UB
+  const weeks = openByWeek([req(1, { createdAt: created })], null, NOW);
+  assert.equal(weeks.at(-1).open, 1);
+  assert.equal(weeks.at(-2).open, 0);
+});
+
+test("does not count a card closed before the week end", () => {
+  const weeks = openByWeek([req(1, { createdAt: WEEK_BACK(3), outcome: "resolved", closedAt: WEEK_BACK(2) })], null, NOW);
+  assert.equal(weeks.at(-1).open, 0);
+  assert.equal(weeks.at(-2).open, 0);
+});
+
+test("does not count a card created after the week end", () => {
+  const weeks = openByWeek([req(1, { createdAt: days(-1) })], null, NOW);
+  assert.equal(weeks.at(-2).open, 0);
+  assert.equal(weeks.at(-1).open, 1);
+});
+
+test("drops weeks the chatbot daily history does not cover instead of guessing", () => {
+  const weeks = openByWeek([], botWeeks(5, [day("2026-11-20", 0), day("2026-12-01", 1)]), NOW);
+  // history starts Fri 11-20: week ending 11-22 is covered, the one ending 11-15 is not
+  assert.deepEqual(weeks.map((w) => w.label), ["11/16", "11/23", "Энэ 7 хоног"]);
+  assert.deepEqual(openByWeek([], botWeeks(5, []), NOW).map((w) => w.label), ["Энэ 7 хоног"]);
+});
+
+test("chatbot week never goes below zero", () => {
+  const weeks = openByWeek([], botWeeks(1, [day("2026-10-01", 0), day("2026-12-01", 0, 9, 0)]), NOW);
+  assert.ok(weeks.every((w) => w.open >= 0));
+  assert.equal(weeks.at(-2).open, 10);
+});
+
+test("chatbot cards in shown plus null history do not double count", () => {
+  const shown = [req(1, { project: "chatbot" }), req(2, { project: "chatbot", createdAt: days(-1) })];
+  const weeks = openByWeek(shown, null, NOW);
+  assert.equal(weeks.at(-1).open, openBoard(shown, null, NOW).total);
 });

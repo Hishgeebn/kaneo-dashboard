@@ -23,3 +23,6 @@ export const SSE_RETRY_MS = 5_000;
 
 /** The TV view of /tasks shows this many seconds of one page of people / projects, then the next. */
 export const ROTATE_SECONDS = 15;
+
+/** The home page's unresolved list scrolls down by one row this often (seconds per row). */
+export const SCROLL_SECONDS_PER_ROW = 3;

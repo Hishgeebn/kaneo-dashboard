@@ -10,7 +10,7 @@ export function TvShell({ children, min = false }: { children: React.ReactNode; 
       style={{ fontSize: min ? "max(16px, min(1vw, 1.7778vh))" : "min(1vw, 1.7778vh)" }}
       className="h-screen w-full overflow-hidden bg-surface font-sans tabular-nums text-ink"
     >
-      <div className="flex h-full min-h-0 flex-col gap-[0.7em] px-[1.4em] py-[0.8em]">{children}</div>
+      <div className="flex h-full min-h-0 flex-col gap-[0.7em] px-tv-side py-[0.8em]">{children}</div>
     </main>
   );
 }

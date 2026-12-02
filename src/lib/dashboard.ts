@@ -6,7 +6,7 @@ import { getChatbotDashboard } from "@/lib/chatbot/client";
 import type { ChatbotDashboard } from "@/lib/chatbot/schema";
 import { env } from "@/lib/env";
 import { getStudentRequests, type StudentRequest } from "@/lib/kaneo/requests";
-import { isClosedLate, openBoard } from "@/lib/open-requests";
+import { isClosedLate, openBoard, openByWeek } from "@/lib/open-requests";
 
 /** All dates are grouped by Ulaanbaatar local time. */
 const ub = { in: tz("Asia/Ulaanbaatar") };
@@ -31,7 +31,11 @@ export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
 
 export async function getDashboard(period: PeriodKey, source: SourceKey) {
   const { requests: kaneo, fetchedAt, sources } = await getStudentRequests();
-  const status = source === "app" ? "off" : await getChatbotDashboard(period);
+  // The weekly backlog chart needs ~8 weeks of chatbot days, so it asks for 6m once more (cached).
+  const [status, longStatus] = await Promise.all([
+    source === "app" ? "off" : getChatbotDashboard(period),
+    source === "app" || period === "6m" ? null : getChatbotDashboard("6m"),
+  ]);
   const bot = typeof status === "object" ? status : null;
   await connection(); // the rest depends on the current time, so run it per request
   const now = new Date();
@@ -44,6 +48,9 @@ export async function getDashboard(period: PeriodKey, source: SourceKey) {
   const requests = shown.filter((r) => !isAfter(from, r.createdAt));
   const resolved = requests.filter((r) => r.outcome === "resolved");
   const rejected = requests.filter((r) => r.outcome === "rejected");
+
+  // Long history only when the chatbot answered; otherwise its Kaneo cards are already in `shown`.
+  const history = bot && (period === "6m" ? bot : typeof longStatus === "object" && longStatus ? longStatus : null);
 
   const days = dailyStats(shown);
   addChatbotDays(days, bot?.daily ?? []);
@@ -78,7 +85,9 @@ export async function getDashboard(period: PeriodKey, source: SourceKey) {
       ...(bot?.rejection_reasons ?? []).map((r) => ({ label: r.label, value: r.count })),
     ]),
     /** The current backlog, whatever the period (see open-requests.ts). */
-    open: openBoard(shown, bot, now),
+    open: openBoard(shown, history ?? bot, now),
+    /** Unresolved at each week's end, or null when the chatbot's history could not be loaded. */
+    openWeeks: bot && !history ? null : openByWeek(shown, history, now),
   };
 }
 

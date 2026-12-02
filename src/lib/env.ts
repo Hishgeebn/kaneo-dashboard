@@ -1,18 +1,19 @@
 import "server-only";
 import { z } from "zod";
+import { DEFAULTS } from "./defaults";
 
-/** Server-side settings, validated once at startup. See .env.example. */
+/** Server-side settings, validated once at startup. See .env.example; non-secret defaults are in defaults.ts. */
 const schema = z.object({
-  KANEO_API_URL: z.url().default("https://api.kaneo.ufe.edu.mn/api"),
+  KANEO_API_URL: z.url().default(DEFAULTS.KANEO_API_URL),
   KANEO_API_TOKEN: z.string().min(1, "KANEO_API_TOKEN is required"),
-  KANEO_WORKSPACE_ID: z.string().min(1, "KANEO_WORKSPACE_ID is required"),
+  KANEO_WORKSPACE_ID: z.string().min(1).default(DEFAULTS.KANEO_WORKSPACE_ID),
   /** Workspace for the «Ажлын явц» page (/tasks); empty = the page says it is not set up. */
-  KANEO_TASKS_WORKSPACE_ID: z.string().trim().default(""),
-  KANEO_EXCLUDE_PROJECTS: z.string().default("staging,test"),
+  KANEO_TASKS_WORKSPACE_ID: z.string().trim().default(DEFAULTS.KANEO_TASKS_WORKSPACE_ID),
+  KANEO_EXCLUDE_PROJECTS: z.string().default(DEFAULTS.KANEO_EXCLUDE_PROJECTS),
   KANEO_AI_USER_IDS: z.string().default(""),
-  KANEO_TEST_MARKERS: z.string().default("b24fm1195,pentest,tes test"),
+  KANEO_TEST_MARKERS: z.string().default(DEFAULTS.KANEO_TEST_MARKERS),
   /** Projects whose cards are the chatbot's requests (counted from CHATBOT_API_URL when it works). */
-  KANEO_CHATBOT_PROJECTS: z.string().default("chatbot"),
+  KANEO_CHATBOT_PROJECTS: z.string().default(DEFAULTS.KANEO_CHATBOT_PROJECTS),
   /** Signs Kaneo's webhook deliveries; unset = every delivery is refused. */
   KANEO_WEBHOOK_SECRET: z.string().default(""),
   // Chatbot backend; both unset = the dashboard shows Kaneo only.
@@ -23,7 +24,8 @@ const schema = z.object({
 const list = (s: string) =>
   s.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
 
-const parsed = schema.parse(process.env);
+// An empty line in .env (e.g. `KANEO_WORKSPACE_ID=` copied from .env.example) means "use the default".
+const parsed = schema.parse(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== "")));
 
 export const env = {
   ...parsed,

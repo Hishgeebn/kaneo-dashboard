@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 const HOME_FILES = [
   "src/app/page.tsx",
-  ...["Header", "KpiGrid", "TodayCard", "TodayPie", "Card", "OpenRequests", "PageCycle", "Breakdown", "RefreshButton", "LiveStatus"].map(
+  ...["Header", "KpiGrid", "TodayCard", "TodayPie", "Card", "OpenRequests", "AutoScroll", "OpenWeeks", "Breakdown", "RefreshButton", "LiveStatus"].map(
     (name) => `src/components/${name}.tsx`,
   ),
 ];
@@ -47,4 +47,52 @@ test("rejects a home page that still renders WeeklyChart or DayCalendar", () => 
   assert.equal(hasResolvedOnlyWidget("<WeeklyChart weekly={data.weekly} />"), true);
   assert.equal(hasResolvedOnlyWidget("<DayCalendar month={data.month} />"), true);
   assert.equal(hasResolvedOnlyWidget("<OpenRequests board={data.open} />"), false);
+});
+
+/** Fixed minimum sizes on the home <main> (they cut the page off on a TV browser of 1280×720 or 960×540). */
+function fixedMinSizes(source) {
+  return source.match(/\bmin-(?:w|h)-(?!0\b)[\w[\].]+/g) ?? [];
+}
+
+test("home page fits small TV browsers: no fixed min width/height, scaled on any landscape screen", () => {
+  const main = read("src/app/page.tsx").match(/<main className="([^"]+)"/)[1];
+  assert.deepEqual(fixedMinSizes(main), []);
+  assert.match(read("src/app/globals.css"), /@media \(orientation: landscape\)\s*\{\s*\.home-tv\s*\{\s*font-size:\s*min\(1vw, 1\.7778vh\)/);
+});
+
+test("rejects a home page with a fixed min size: the checker flags min-w-7xl and min-h-190", () => {
+  assert.deepEqual(fixedMinSizes('className="home-tv min-h-190 min-w-7xl"'), ["min-h-190", "min-w-7xl"]);
+  assert.deepEqual(fixedMinSizes('className="min-h-0 min-w-0"'), []);
+});
+
+/** In a Stat the label element must come before the number element. */
+const labelBeforeNumber = (source) => {
+  const label = source.search(/<Label\b/);
+  const number = source.search(/tabular-nums/);
+  return label >= 0 && number >= 0 && label < number;
+};
+
+test("OpenRequests Stat renders label before number", () => {
+  const stat = read("src/components/OpenRequests.tsx").match(/function Stat[\s\S]*?\n}\n/)[0];
+  assert.equal(labelBeforeNumber(stat), true);
+});
+
+test("rejects a Stat that puts the number before the label", () => {
+  assert.equal(labelBeforeNumber('<span className="tabular-nums">{value}</span><Label>{label}</Label>'), false);
+  assert.equal(labelBeforeNumber('<Label>{label}</Label><span className="tabular-nums">{value}</span>'), true);
+});
+
+/** Pages are rotated by PageCycle (removed); the open list scrolls with AutoScroll. */
+const importsPageCycle = (source) => /PageCycle/.test(source);
+
+test("OpenRequests uses AutoScroll", () => {
+  const source = read("src/components/OpenRequests.tsx");
+  assert.match(source, /<AutoScroll>/);
+  assert.equal(importsPageCycle(source), false);
+  assert.equal(importsPageCycle(read("src/app/page.tsx")), false);
+});
+
+test("rejects a home page that imports PageCycle", () => {
+  assert.equal(importsPageCycle('import { PageCycle } from "@/components/PageCycle";'), true);
+  assert.equal(importsPageCycle('import { AutoScroll } from "./AutoScroll";'), false);
 });

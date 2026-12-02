@@ -1,12 +1,8 @@
 import clsx from "clsx";
 import type { OpenBoard } from "@/lib/dashboard";
 import type { OpenRow } from "@/lib/open-requests";
-import { paginate } from "@/lib/tasks-progress";
+import { AutoScroll } from "./AutoScroll";
 import { Card } from "./Card";
-import { PageCycle } from "./PageCycle";
-
-/** TV screen: no scrolling, so the list is cut into pages that rotate. */
-const ROWS_PER_PAGE = 8;
 
 /**
  * Requests that are not done yet: the goal of the home page is to see what is NOT resolved, big.
@@ -14,22 +10,12 @@ const ROWS_PER_PAGE = 8;
  */
 export function OpenRequests({ board }: { board: OpenBoard }) {
   const { total, overdue, rows, unlisted } = board;
-  const pages = paginate(rows, ROWS_PER_PAGE).map((page, i) => (
-    <ul key={i} className="h-full">
-      {page.map((r) => (
-        <Row key={r.key} r={r} />
-      ))}
-    </ul>
-  ));
 
   return (
     <Card className="px-[1.2em] py-[0.9em]">
-      <div className="flex items-end justify-between gap-[1em] border-b border-slate-100 pb-[0.5em]">
-        <h2 className="text-[1.8em] font-semibold leading-tight text-slate-800">Шийдвэрлээгүй хүсэлт</h2>
-        <div className="flex shrink-0 items-end gap-[1.5em]">
-          <Stat value={total} label="нийт" className="text-slate-800" />
-          <Stat value={overdue} label="хугацаа хэтэрсэн" className={overdue > 0 ? "text-amber-500" : "text-slate-400"} />
-        </div>
+      <div className="flex items-center gap-[3em] border-b border-slate-100 pb-[0.5em]">
+        <Stat as="h2" label="Шийдвэрлээгүй хүсэлт" value={total} className="text-slate-800" />
+        <Stat as="p" label="Хугацаа хэтэрсэн" value={overdue} className={overdue > 0 ? "text-amber-500" : "text-slate-400"} />
       </div>
 
       {total === 0 ? (
@@ -43,7 +29,13 @@ export function OpenRequests({ board }: { board: OpenBoard }) {
       ) : (
         <>
           {rows.length === 0 && <p className="py-[1em] text-center text-[2em] text-slate-500">Хугацаа хэтэрсэн хүсэлт алга</p>}
-          <PageCycle pages={rows.length === 0 ? [] : pages} />
+          {rows.length > 0 && (
+            <AutoScroll>
+              {rows.map((r) => (
+                <Row key={r.key} r={r} />
+              ))}
+            </AutoScroll>
+          )}
           {unlisted > 0 && <p className="pt-[0.4em] text-[1.1em] text-slate-500">Чатботын {unlisted} хүсэлт хугацаандаа явж байна</p>}
         </>
       )}
@@ -51,12 +43,13 @@ export function OpenRequests({ board }: { board: OpenBoard }) {
   );
 }
 
-function Stat({ value, label, className }: { value: number; label: string; className: string }) {
+/** The meaning comes first and big, then the number. */
+function Stat({ label, value, className, as: Label }: { label: string; value: number; className: string; as: "h2" | "p" }) {
   return (
-    <p className="flex flex-col items-end">
+    <div className="flex items-center gap-[0.5em]">
+      <Label className="w-min text-balance text-[2.2em] font-semibold leading-[1.1] text-slate-700">{label}</Label>
       <span className={clsx("text-[5.5em] font-bold leading-none tabular-nums", className)}>{value}</span>
-      <span className="text-[1.2em] text-slate-500">{label}</span>
-    </p>
+    </div>
   );
 }
 

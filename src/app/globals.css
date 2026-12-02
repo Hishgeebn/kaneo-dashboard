@@ -20,6 +20,10 @@
   --color-open: #5b8def;
   --color-late: #f0584a;
   --color-amber: #f2b33d; /* only «due within 72 hours» text */
+
+  /* The TV's touch frame covers its left and right edges: both TV pages («/», /tasks) keep this gap
+     there (class px-tv-side). In vw, so it is the same share of any screen. */
+  --spacing-tv-side: 2.5vw;
 }
 
 body {
@@ -57,12 +61,13 @@ body {
   }
 }
 
-/* Home page «/»: on a wide landscape screen (the TV) 1em = the smaller of 1% of the width and 1.78% of the
-   height, so the page fits one screen and scales with it; narrower screens use a plain 16px and stack. */
+/* Home page «/»: on any landscape screen (the TV, whose browser may report only 1280×720 or 960×540)
+   1em = the smaller of 1% of the width and 1.78% of the height, so the page fits one screen and scales
+   with it; a portrait screen uses a plain 16px. */
 .home-tv {
   font-size: 16px;
 }
-@media (min-width: 1200px) {
+@media (orientation: landscape) {
   .home-tv {
     font-size: min(1vw, 1.7778vh);
   }
