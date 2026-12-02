@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 const HOME_FILES = [
   "src/app/page.tsx",
-  ...["Header", "KpiGrid", "TodayCard", "TodayPie", "Card", "OpenRequests", "AutoScroll", "OpenWeeks", "Breakdown", "RefreshButton", "LiveStatus"].map(
+  ...["Header", "KpiGrid", "Card", "OpenRequests", "AutoScroll", "OpenWeeks", "Breakdown", "RefreshButton", "LiveStatus"].map(
     (name) => `src/components/${name}.tsx`,
   ),
 ];
