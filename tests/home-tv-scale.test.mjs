@@ -96,3 +96,19 @@ test("rejects a home page that imports PageCycle", () => {
   assert.equal(importsPageCycle('import { PageCycle } from "@/components/PageCycle";'), true);
   assert.equal(importsPageCycle('import { AutoScroll } from "./AutoScroll";'), false);
 });
+
+/** Class list of the «Өнөөдөр» box (the element marked data-today) in Header source, or null. */
+function todayBoxClasses(source) {
+  return source.match(/data-today[^>]*className="([^"]+)"/)?.[1] ?? null;
+}
+/** True when the box fills the free header width instead of hugging its content. */
+const todayBoxIsLong = (cls) => cls !== null && /\bflex-1\b/.test(cls) && !/\bshrink-0\b/.test(cls);
+
+test("the «Өнөөдөр» box stretches across the free header width", () => {
+  assert.ok(todayBoxIsLong(todayBoxClasses(read("src/components/Header.tsx"))));
+});
+
+test("rejects a short «Өнөөдөр» box that only hugs its content (shrink-0, no flex-1)", () => {
+  assert.equal(todayBoxIsLong(todayBoxClasses('<div data-today className="relative flex shrink-0 items-center">')), false);
+  assert.equal(todayBoxIsLong(todayBoxClasses("<div className=\"flex-1\">")), false);
+});

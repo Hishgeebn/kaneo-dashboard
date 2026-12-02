@@ -11,7 +11,7 @@ export function Header({ data }: { data: Dashboard }) {
 
   return (
     <header className="flex items-stretch justify-between gap-[1.2em]">
-      <div className="min-w-0 pt-[0.2em]">
+      <div className="shrink-0 pt-[0.2em]">
         <h1 className="text-[1.9em] font-bold leading-tight tracking-tight text-white">
           Сургалтын албаны хүсэлтийн тойм
         </h1>
@@ -54,13 +54,14 @@ export function Header({ data }: { data: Dashboard }) {
         )}
       </div>
 
-      <div className="relative flex shrink-0 items-center justify-between gap-[1.5em] self-start rounded-3xl border border-white/20 bg-gradient-to-b from-[#3D86F8]/95 to-[#0B63F6]/95 px-[1.2em] py-[0.8em] shadow-xl shadow-blue-900/20 backdrop-blur-md">
+      {/* «Өнөөдөр»: fills the header width right of the title, so it reads as one long band. */}
+      <div data-today className="relative flex min-w-0 max-w-[62em] flex-1 items-center justify-between gap-[3em] self-start rounded-3xl border border-white/20 bg-gradient-to-b from-[#3D86F8]/95 to-[#0B63F6]/95 px-[2em] py-[0.8em] shadow-xl shadow-blue-900/20 backdrop-blur-md">
         <div className="shrink-0">
           <div className="flex items-baseline gap-[0.6em]">
             <p className="text-[1.4em] font-semibold uppercase tracking-wider text-sky-50">Өнөөдөр</p>
             <p className="text-[1.1em] font-medium text-sky-100">{today.label}</p>
           </div>
-          <div className="mt-[0.3em] flex items-end gap-[1.6em]">
+          <div className="mt-[0.3em] flex items-end gap-[3em]">
             <Stat label="Ирсэн" value={today.arrived} />
             <Stat label="Шийдвэрлэсэн" value={today.staff + today.ai + today.chatbot} />
           </div>

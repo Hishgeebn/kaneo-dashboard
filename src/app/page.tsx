@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: PageProps<"/">) {
     <main className="home-tv relative h-screen overflow-hidden bg-[linear-gradient(180deg,#1A2C6E_0%,#0E1E52_38%,#0A1740_60%,#24398A_78%,#5C7BC8_92%,#AFC2E9_100%)] font-sans">
       <Background />
       <div className="relative z-10 flex h-full flex-col gap-[0.6em] px-tv-side py-tv-top">
-        <div className="px-[1.2em] pb-[0.2em] pt-[0.3em]">
+        <div className="pb-[0.2em] pl-[1.2em] pt-[0.3em]">
           <Header data={data} />
         </div>
         <section className="grid min-h-0 flex-1 grid-cols-[62fr_38fr] gap-[0.6em] [&>*]:min-w-0">

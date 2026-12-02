@@ -22,7 +22,7 @@ export function TodayPie({ arrived, staff, ai, chatbot }: Props) {
   const dim = (i: number) => hovered !== null && hovered !== i;
 
   return (
-    <div className="flex items-center gap-[1em]" onMouseLeave={() => setHovered(null)}>
+    <div className="flex min-w-[20em] items-center gap-[1.5em]" onMouseLeave={() => setHovered(null)}>
       <div className="size-[5.8em] shrink-0" style={{ filter: "drop-shadow(0 4px 10px rgba(10,30,90,0.25))" }}>
         <PieChart responsive style={{ width: "100%", height: "100%" }}>
           <Pie
