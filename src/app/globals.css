@@ -8,6 +8,18 @@
   --text-sm: 0.9375rem; /* 15px */
   --text-base: 1.0625rem; /* 17px */
   --text-lg: 1.1875rem; /* 19px */
+
+  /* «Ажлын явц» TV board: one dark surface, three status colours. Validated together on the surface
+     (lightness, colour-blind safety, contrast). Use only these on /tasks. */
+  --color-surface: #102457; /* page ground */
+  --color-raised: #16306e; /* only the late-work strip */
+  --color-hairline: #27407f; /* lines between rows */
+  --color-ink: #f4f6fb; /* text */
+  --color-ink-muted: #a9b6d8; /* labels */
+  --color-done: #2fb574;
+  --color-open: #5b8def;
+  --color-late: #f0584a;
+  --color-amber: #f2b33d; /* only «due within 72 hours» text */
 }
 
 body {
@@ -22,4 +34,36 @@ body {
 @keyframes chipIn {
   0% { opacity: 0; transform: translate(-50%, 6px); }
   to { opacity: 1; transform: translate(-50%); }
+}
+
+/* TV board motion: bars grow once on first load; pages crossfade. Both off for reduced motion. */
+@keyframes barGrow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes crossfade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-grow="true"] .bar-grow {
+    transform-origin: left center;
+    animation: barGrow 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .page-fade {
+    animation: crossfade 0.35s ease-out;
+  }
+}
+
+/* Home page «/»: on a wide landscape screen (the TV) 1em = the smaller of 1% of the width and 1.78% of the
+   height, so the page fits one screen and scales with it; narrower screens use a plain 16px and stack. */
+.home-tv {
+  font-size: 16px;
+}
+@media (min-width: 1200px) {
+  .home-tv {
+    font-size: min(1vw, 1.7778vh);
+  }
 }

@@ -28,6 +28,8 @@ export async function getProjects(workspaceId: string) {
 export async function getAllTasks(projectId: string) {
   const tasks: KaneoTask[] = [];
   const columns: Record<string, string> = {};
+  /** The same columns with `isFinal` (a task in a final column is done), in board order. */
+  const columnList = new Map<string, { id: string; name: string; isFinal: boolean }>();
   for (let page = 1, totalPages = 1; page <= totalPages; page++) {
     const { data, error } = await kaneo.GET("/task/tasks/{projectId}", {
       // Always pass `limit`: without it Kaneo uses a page size of 50 and pages overlap.
@@ -37,14 +39,29 @@ export async function getAllTasks(projectId: string) {
 
     totalPages = data.pagination.totalPages;
     const board = data.data;
-    for (const c of board.columns) columns[c.id] = c.name;
+    for (const c of board.columns) {
+      columns[c.id] = c.name;
+      columnList.set(c.id, { id: c.id, name: c.name, isFinal: c.isFinal });
+    }
     tasks.push(...board.columns.flatMap((c) => c.tasks), ...board.plannedTasks, ...board.archivedTasks);
   }
   // A task can appear in more than one list; keep one copy of each.
-  return { tasks: [...new Map(tasks.map((t) => [t.id, t])).values()], columns };
+  return { tasks: [...new Map(tasks.map((t) => [t.id, t])).values()], columns, columnList: [...columnList.values()] };
 }
 
 const limit = pLimit(8); // at most 8 parallel requests to Kaneo
+
+/** The boards of several projects at once (see getAllTasks), at most 8 projects loading at a time. */
+export function getAllBoards(projectIds: string[]) {
+  return Promise.all(projectIds.map((id) => limit(() => getAllTasks(id))));
+}
+
+/** Everyone in the workspace: user id → name is how task assignees are named. */
+export async function getWorkspaceMembers(workspaceId: string) {
+  const { data, error } = await kaneo.GET("/workspace/{workspaceId}/members", { params: { path: { workspaceId } } });
+  if (error || !data) throw new Error(`Kaneo: failed to load workspace members: ${error}`);
+  return data;
+}
 
 /** The activity log (created, status changes, comments…) for each task, in the same order. */
 export function getActivities(taskIds: string[]): Promise<KaneoActivity[][]> {

@@ -6,6 +6,8 @@ const schema = z.object({
   KANEO_API_URL: z.url().default("https://api.kaneo.ufe.edu.mn/api"),
   KANEO_API_TOKEN: z.string().min(1, "KANEO_API_TOKEN is required"),
   KANEO_WORKSPACE_ID: z.string().min(1, "KANEO_WORKSPACE_ID is required"),
+  /** Workspace for the «Ажлын явц» page (/tasks); empty = the page says it is not set up. */
+  KANEO_TASKS_WORKSPACE_ID: z.string().trim().default(""),
   KANEO_EXCLUDE_PROJECTS: z.string().default("staging,test"),
   KANEO_AI_USER_IDS: z.string().default(""),
   KANEO_TEST_MARKERS: z.string().default("b24fm1195,pentest,tes test"),

@@ -20,3 +20,6 @@ export const SSE_HEARTBEAT_MS = 25_000;
 
 /** How long the browser waits before reconnecting a dropped event stream. */
 export const SSE_RETRY_MS = 5_000;
+
+/** The TV view of /tasks shows this many seconds of one page of people / projects, then the next. */
+export const ROTATE_SECONDS = 15;

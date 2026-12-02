@@ -20,22 +20,27 @@ Production: `npm run build && npm start`.
 src/
   lib/
     env.ts               settings from .env.local, validated with zod
+    open-requests.ts     home page's «Шийдвэрлээгүй хүсэлт» list (Kaneo + chatbot late requests → rows, totals); pure, no student names by design
+    tasks-progress.ts    «Ажлын явц» maths (tasks + columns + members → totals, per project, per person); pure, no network
     kaneo/
       schema.d.ts        Kaneo API types — GENERATED, run `npm run kaneo:types`
       client.ts          typed Kaneo API calls (openapi-fetch)
       requests.ts        Kaneo task → StudentRequest; cached with "use cache"
+      tasks.ts           every task + board columns + members of KANEO_TASKS_WORKSPACE_ID; cached with "use cache"
       signature.ts       checks Kaneo's webhook signature
     chatbot/
       schema.ts          the chatbot API's response, validated with zod
       client.ts          GET from the chatbot backend; cached with "use cache"
     live.ts              open SSE streams (one process, in memory)
     dashboard.ts         all dashboard numbers (date-fns, Ulaanbaatar time)
-  components/            one file per widget; charts use Recharts
-  app/page.tsx           reads ?period=7d|1m|6m&source=all|app|chatbot and renders the widgets
+  components/            one file per widget; only TodayPie uses Recharts; PageCycle rotates pages of the open-request list (tv/useRotation.ts)
+  app/page.tsx           reads ?period=7d|1m|6m&source=all|app|chatbot and renders the widgets: left the open-request list (what is NOT resolved, big, 8 rows per page, pages rotate), right the four KPI cards and the top types / rejection reasons; TV-sized: `.home-tv` makes 1em follow the screen, so all home components use em, never px text (tests/home-tv-scale.test.mjs)
+  app/tasks/             «Ажлын явц» page (/tasks) + its loading.tsx / error.tsx; reads ?project=<id>&assignee=<user id|none>&tv=0
+  components/tv/         the TV view of /tasks: TvShell (full screen, em units), TvTopBar, TvHero, TvLanes, TvPeople, TvLate, StackBar, Rotator
   app/api/kaneo/webhook  Kaneo → drop caches → tell open pages
   app/api/events         server-sent events for open pages
 scripts/register-kaneo-webhook.mjs   point a Kaneo project's webhook here (dry run by default)
-tests/                   `npm test`: chatbot schema + webhook signature, no network
+tests/                   `npm test`: chatbot schema, webhook signature, «Ажлын явц» maths; no network
 ```
 
 Data flows one way: **Kaneo API → `client.ts` → `requests.ts` → `dashboard.ts` → components**, and
@@ -50,7 +55,7 @@ Everything in `lib/` runs on the server only (`server-only`), so the token never
 | `zod` | validating env vars and Kaneo's untyped `eventData` |
 | `date-fns` + `@date-fns/tz` | date math in Ulaanbaatar time |
 | `p-limit` | at most 8 parallel Kaneo requests |
-| `recharts` | weekly bar chart and today's pie |
+| `recharts` | today's pie |
 | `clsx` | conditional class names |
 
 If Kaneo's API changes, run `npm run kaneo:types`; TypeScript will then point at any code that needs updating.
@@ -81,13 +86,13 @@ may add up to more than «Татгалзсан»; the backend does not drop test
 | Ирсэн / Шийдвэрлэсэн / Татгалзсан | task `status` (`done`, `rejected`, others = open) | `totals.arrived / resolved / rejected` (rejected = staff rejections + rule refusals) |
 | Хамгийн их ирсэн хүсэлтүүд | the `**Хүсэлт:**` (or older `**Хүсэлтийн төрөл:**`) line in the description | `by_type[].arrived`, shown as `№number title` so it adds up with Kaneo's |
 | Татгалзсан шалтгаанууд | red labels on the task | `rejection_reasons[]` counts, zero rows hidden (failed rule → «Төлбөрийн өртэй», …; a person → «Ажилтан татгалзсан») |
-| Хугацаа хэтэрсэн | `dueDate` passed while open, or closed after it | `totals.overdue_open + closed_late`; the card also lists `overdue.by_office` and each open late request, most days late first (type, office, due date, days late, request id) |
+| Шийдвэрлээгүй хүсэлт (list, whole backlog, any period) | every Kaneo card not done/rejected; «хугацаа хэтэрсэн» = due date passed | `totals.open` and `totals.overdue_open` are added to the counts; only the late ones (`overdue.open`, max 50) are listed, as «Чатбот», by office; the rest show as «Чатботын N хүсэлт хугацаандаа явж байна». Rows carry no student name or code: the TV is in a public office |
+| Хоцорч хаагдсан | closed after its `dueDate` (in the period) | `totals.closed_late` |
 | Дундаж хугацаа | created → last `status_changed` to done/rejected | `decision_time.avg_hours`, weighted by `decision_time.count` |
-| Weekly chart / Өдрийн гүйцэтгэл | close date of `done` tasks; arrivals by `createdAt` | `daily[]`, as a separate «Чатбот» bar (the API does not say per day who decided); the calendar reads the 6-month answer so the whole month is filled |
-| Azaa AI share | `KANEO_AI_USER_IDS` (below) | `decided_by.auto` vs `decided_by.person`, under the weekly chart |
+| Өнөөдөр (header) | arrivals by `createdAt`, `done` by close date | `daily[]` |
 
-Overdue differs slightly by source: a Kaneo card counts if it arrived in the period; a chatbot
-request counts if it is late now, or closed late within the period.
+The open list counts the whole backlog, not the period. A chatbot request's `days_late` and a Kaneo
+card's calendar days can differ by one.
 
 Excluded: archived tasks, tasks with no request-type line (internal work), and test
 submissions matching `KANEO_TEST_MARKERS`.
@@ -98,6 +103,51 @@ submissions matching `KANEO_TEST_MARKERS`.
 Kaneo data is cached for 60 s and chatbot data for 30 s, and open pages reload every 5 minutes; all timers live in `src/lib/timing.ts`. The header
 shows when each was last loaded and from which projects; the **Шинэчлэх** button reloads both right away.
 
+## Ажлын явц (`/tasks`)
+
+A second page, in the same style, that shows how far the work in a **different** Kaneo workspace
+(the UFE workspace, `KANEO_TASKS_WORKSPACE_ID`) has got: by project and by person. The header of each
+page links to the other. It is separate from the student-request overview and does not change it.
+
+- **Data** (`src/lib/kaneo/tasks.ts`, cached 60 s with the same `kaneo` tag, so «Шинэчлэх» reloads it):
+  `GET /project` (archived projects are not returned; names matching `KANEO_EXCLUDE_PROJECTS` are
+  skipped), every page of `GET /task/tasks/{projectId}` for each project (board columns come with it),
+  and `GET /workspace/{id}/members` to turn `task.userId` into a name.
+- **Done:** a task is done when the board column it sits in has `isFinal`. Column slugs and names are
+  never used, because every project names its columns differently. Any other column (or one that is
+  no longer on the board) is open. Archived tasks are not counted.
+- **Overdue:** open, with a due date before now. Done tasks are never overdue.
+- **Assignee:** the member's name; no assignee → «Хариуцагчгүй»; an assignee who is no longer a member
+  keeps the name Kaneo sends, or shows «Тодорхойгүй хариуцагч».
+- **Progress %:** done ÷ total, rounded; 0 when there are no tasks.
+- **Filters:** `?project=<project id>&assignee=<user id | none>` (plain GET form, shareable link). An
+  unknown value is ignored (= Бүгд). Summary, project rows and person cards all follow the filter.
+- **TV view (default)** — a situation board for the wall screen (seen from 2–4 m, no mouse). One flat dark
+  surface, no cards, no scrolling: `TvShell` sets the font size to `min(1vw, 1.78vh)` and everything inside is
+  in `em`, so 1920×1080 and 3840×2160 look the same (smallest text ≈ 22 px at 1080p). Colours are only the
+  tokens in `globals.css` (`surface`, `raised`, `hairline`, `ink`, `ink-muted`, `done`, `open`, `late`, `amber`).
+  Four regions, each answers one question:
+  1. **How far along are we?** (`TvHero`): the % done, one stacked bar for all tasks and the three counts as its
+     legend. Bar segments are done (green) | open and not late (blue) | late (red), with thin gaps; the bar
+     always fills its track, so segments show the share of that row's tasks. Numbers are printed next to every
+     bar, so colour is never the only signal.
+  2. **Which office is behind?** (`TvLanes`, «Албад»): one lane per project in Kaneo's order: bar, % done, late count.
+  3. **Who has the most open work?** (`TvPeople`, «Хүмүүс»): most open tasks first, «Хариуцагчгүй» always last
+     (`unassignedLast`); columns «дутуу» (all open, late ones included) and «хоцорсон».
+  4. **What is late right now?** (`TvLate`): the one strip where late tasks are listed: the 6 most late open
+     tasks (`lateTasks`: most days late first, ties by the earlier due date; done and undated tasks never).
+     Amber (`amber`) is reserved for «due within 72 h» text (`dueSoon`, used by the list view).
+  Lanes and people show 12 rows per screen; more rows are split with `paginate` and `Rotator` switches page
+  every `ROTATE_SECONDS` (15 s, `src/lib/timing.ts`) with a quiet «2/4» (no indicator when one page is enough).
+  Motion: bars grow once on first load and pages crossfade; both are off with reduced motion. The page reloads
+  itself like «/» (`LiveStatus`, dot only, every `POLL_SECONDS`) and shows «Шинэчилсэн HH:mm». The filter is in
+  the URL (`?project=&assignee=`); an active filter is shown as quiet text next to the title, and a small
+  «Шүүлтүүр» menu in the top-right corner changes it.
+- **List view:** `/tasks?tv=0` is the earlier scrolling layout for a desktop or a phone (filter form,
+  summary, project rows, one card per person with all their tasks).
+- **Setup:** `KANEO_TASKS_WORKSPACE_ID` (same `KANEO_API_TOKEN`). Empty → the page says «Ажлын явц
+  тохируулаагүй байна» instead of failing.
+
 ## Realtime («Шууд»)
 
 1. Kaneo sends a card change to `POST /api/kaneo/webhook`. The route checks
@@ -107,7 +157,9 @@ shows when each was last loaded and from which projects; the **Шинэчлэх*
 2. It expires the `kaneo` and `chatbot` caches and sends `event: change` to every open page over
    `GET /api/events` (server-sent events, a `: ping` every 25 s).
 3. Each page (`LiveStatus`, the «Шууд» dot) reloads its data 2 s after the last change. While the
-   stream is down the dot says «Шууд биш» and the page reloads every 60 s instead.
+   stream is down the dot says «Шууд биш». Either way every open page also reloads every 5 minutes
+   (`POLL_SECONDS` in `src/lib/timing.ts`), so without any webhook a change shows up within about 5 minutes.
+   The green dot only means the page is connected to this server, not that Kaneo is sending webhooks.
 
 **Limitation:** the open streams are kept in memory in one Node process (`src/lib/live.ts`). Run a
 single `next start` instance; with several instances or serverless, a webhook reaches only the pages
@@ -128,8 +180,10 @@ Kaneo has **one** outgoing webhook per project, and setting it replaces the old 
   set (add `--replace` only when you mean to overwrite it).
 - **chatbot-prod** already sends its webhook to the chatbot backend, which needs it. Do not replace
   it; have the backend pass each verified delivery on to `POST /api/kaneo/webhook` with the same body
-  and `X-Kaneo-Signature` (same secret on both). Until then, an open page shows chatbot changes
-  with the next REQ change, on «Шинэчлэх», or on reload.
+  and `X-Kaneo-Signature` (same secret on both). The chatbot backend does this (branch
+  `tool-calling-loop`, `app/services/kaneo/relay.py`) when its env `KANEO_DASHBOARD_RELAY_URL` is set to
+  `https://<dashboard host>/api/kaneo/webhook`. Without it, an open page shows chatbot changes with the
+  next REQ change, on «Шинэчлэх», or at the 5-minute reload.
 
 Kaneo only delivers to public URLs, so a local `npm run dev` cannot be registered; test it with a
 signed `curl` (`tests/contract.test.mjs` shows the signing).

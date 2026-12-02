@@ -1,28 +1,15 @@
 import "server-only";
 import { tz } from "@date-fns/tz";
-import {
-  differenceInCalendarDays,
-  differenceInMinutes,
-  eachDayOfInterval,
-  eachWeekOfInterval,
-  endOfMonth,
-  endOfWeek,
-  format,
-  isAfter,
-  startOfDay,
-  startOfMonth,
-  startOfWeek,
-  subDays,
-} from "date-fns";
+import { differenceInMinutes, format, isAfter, startOfDay, subDays } from "date-fns";
 import { connection } from "next/server";
 import { getChatbotDashboard } from "@/lib/chatbot/client";
 import type { ChatbotDashboard } from "@/lib/chatbot/schema";
 import { env } from "@/lib/env";
 import { getStudentRequests, type StudentRequest } from "@/lib/kaneo/requests";
+import { isClosedLate, openBoard } from "@/lib/open-requests";
 
 /** All dates are grouped by Ulaanbaatar local time. */
 const ub = { in: tz("Asia/Ulaanbaatar") };
-const WEEK = { ...ub, weekStartsOn: 1 } as const; // weeks start on Monday
 const dayKey = (d: Date) => format(d, "yyyy-MM-dd", ub);
 
 export const PERIODS = {
@@ -46,8 +33,6 @@ export async function getDashboard(period: PeriodKey, source: SourceKey) {
   const { requests: kaneo, fetchedAt, sources } = await getStudentRequests();
   const status = source === "app" ? "off" : await getChatbotDashboard(period);
   const bot = typeof status === "object" ? status : null;
-  // The calendar shows the whole month, which a 7-day / 30-day period does not cover.
-  const month = bot && period !== "6m" ? await getChatbotDashboard("6m") : status;
   await connection(); // the rest depends on the current time, so run it per request
   const now = new Date();
 
@@ -59,12 +44,9 @@ export async function getDashboard(period: PeriodKey, source: SourceKey) {
   const requests = shown.filter((r) => !isAfter(from, r.createdAt));
   const resolved = requests.filter((r) => r.outcome === "resolved");
   const rejected = requests.filter((r) => r.outcome === "rejected");
-  const overdue = requests.filter((r) => isOverdue(r, now));
-  const overdueOpen = overdue.filter((r) => r.outcome === "open").length;
 
   const days = dailyStats(shown);
-  addChatbotDays(days, (typeof month === "object" ? month : bot)?.daily ?? []);
-  const weekly = weeklyResolved(resolved, bot?.daily ?? [], from, now);
+  addChatbotDays(days, bot?.daily ?? []);
 
   return {
     period,
@@ -77,19 +59,15 @@ export async function getDashboard(period: PeriodKey, source: SourceKey) {
       /** Why the chatbot API was not used, when it should have been. */
       chatbotProblem: status === "error" || status === "denied" ? status : null,
     },
-    range: { from: format(from, "yyyy/MM/dd", ub), to: format(now, "yyyy/MM/dd", ub) },
     today: { label: format(now, "MM/dd", ub), ...(days.get(dayKey(now)) ?? emptyDay()) },
     kpi: {
       total: requests.length + (bot?.totals.arrived ?? 0),
       resolved: resolved.length + (bot?.totals.resolved ?? 0),
       rejected: rejected.length + (bot?.totals.rejected ?? 0),
-      overdue: overdue.length + (bot ? bot.totals.overdue_open + bot.totals.closed_late : 0),
+      /** Closed after their due date (open late ones are in `open`). */
+      closedLate: requests.filter(isClosedLate).length + (bot?.totals.closed_late ?? 0),
       avgDuration: averageDuration(requests, bot),
     },
-    weekly: period === "6m" ? weekly.slice(-12) : weekly,
-    month: monthCalendar(days, now),
-    /** Final decisions on chatbot requests: Azaa AI / rules vs a person (null without the API). */
-    decidedBy: bot?.decided_by ?? null,
     topTypes: rank([
       ...requests.map((r) => ({ label: r.type, value: 1 })),
       ...(bot?.by_type ?? []).map((t) => ({ label: `№${t.number} ${t.title}`, value: t.arrived })),
@@ -99,65 +77,12 @@ export async function getDashboard(period: PeriodKey, source: SourceKey) {
       ...requests.flatMap((r) => r.rejectReasons.map((label) => ({ label, value: 1 }))),
       ...(bot?.rejection_reasons ?? []).map((r) => ({ label: r.label, value: r.count })),
     ]),
-    overdue: {
-      open: overdueOpen + (bot?.totals.overdue_open ?? 0),
-      closedLate: overdue.length - overdueOpen + (bot?.totals.closed_late ?? 0),
-      /** Kaneo cards by type. */
-      types: rank(overdue.map((r) => ({ label: r.type, value: 1 }))),
-      /** Chatbot requests by the office holding them. */
-      offices: bot?.overdue.by_office.filter((o) => o.open_overdue + o.closed_late > 0) ?? [],
-      /** Chatbot requests late right now: request id only, never student data. */
-      late: (bot?.overdue.open ?? [])
-        .toSorted((a, b) => b.days_late - a.days_late) // worst first; the API sorts by due date
-        .map((o) => ({
-          id: o.request_id,
-          type: `№${o.number} ${o.title}`,
-          office: o.office,
-          due: format(new Date(o.due), "yyyy/MM/dd", ub),
-          daysLate: o.days_late,
-        })),
-    },
-    /** Every Kaneo request not yet resolved/rejected, whatever the period: the current backlog. */
-    open: openRequests(shown, now),
+    /** The current backlog, whatever the period (see open-requests.ts). */
+    open: openBoard(shown, bot, now),
   };
 }
 
-export type OpenRequest = Dashboard["open"][number];
-
-/** Requests still waiting, most urgent first (overdue, then nearest due date). */
-function openRequests(all: StudentRequest[], now: Date) {
-  return all
-    .filter((r) => r.outcome === "open")
-    .sort((a, b) => (a.dueAt?.getTime() ?? Infinity) - (b.dueAt?.getTime() ?? Infinity))
-    .map((r) => {
-      const daysLeft = r.dueAt ? differenceInCalendarDays(r.dueAt, now, ub) : null;
-      return {
-        key: `${r.number}-${r.createdAt.getTime()}`,
-        number: r.number,
-        type: r.type,
-        // The title is "№8 <type> — <student>"; the student part is what's new here.
-        who: r.title.split(" — ").slice(1).join(" — ") || r.title,
-        status: r.status,
-        assignee: r.assignee,
-        overdue: isOverdue(r, now),
-        due: r.dueAt ? format(r.dueAt, "MM/dd", ub) : null,
-        dueText:
-          daysLeft === null
-            ? "Хугацаагүй"
-            : isOverdue(r, now)
-              ? `${Math.max(1, -daysLeft)} хоног хэтэрсэн`
-              : daysLeft === 0
-                ? "Өнөөдөр дуусна"
-                : `${daysLeft} хоног үлдсэн`,
-        waiting: `${differenceInCalendarDays(now, r.createdAt, ub)} хоног`,
-      };
-    });
-}
-
-/** Overdue = still open past its due date, or closed after it. */
-function isOverdue(r: StudentRequest, now: Date) {
-  return r.dueAt !== null && isAfter(r.closedAt ?? now, r.dueAt);
-}
+export type OpenBoard = Dashboard["open"];
 
 const emptyDay = (): DayStat => ({ arrived: 0, staff: 0, ai: 0, chatbot: 0 });
 
@@ -185,42 +110,6 @@ function addChatbotDays(days: Map<string, DayStat>, daily: ChatbotDashboard["dai
     stat.chatbot += d.resolved;
     days.set(d.date, stat);
   }
-}
-
-/** Resolved requests per Monday–Sunday week, by the day they were closed. */
-function weeklyResolved(resolved: StudentRequest[], botDaily: ChatbotDashboard["daily"], from: Date, now: Date) {
-  return eachWeekOfInterval({ start: from, end: now }, WEEK).map((weekStart) => {
-    const start = dayKey(weekStart);
-    const end = dayKey(endOfWeek(weekStart, WEEK));
-    const inWeek = resolved.filter((r) => r.closedAt && dayKey(startOfWeek(r.closedAt, WEEK)) === start);
-    return {
-      week: `${format(weekStart, "MM/dd", ub)}–${format(endOfWeek(weekStart, WEEK), "MM/dd", ub)}`,
-      ajiltan: inWeek.filter((r) => r.closedBy !== "ai").length,
-      azaaAi: inWeek.filter((r) => r.closedBy === "ai").length,
-      chatbot: botDaily.filter((d) => d.date >= start && d.date <= end).reduce((sum, d) => sum + d.resolved, 0),
-    };
-  });
-}
-
-/** The current month's days for the "Өдрийн гүйцэтгэл" heatmap. */
-function monthCalendar(days: Map<string, DayStat>, now: Date) {
-  const first = startOfMonth(now, ub);
-  const monthDays = eachDayOfInterval({ start: first, end: endOfMonth(now, ub) }, ub);
-  return {
-    label: format(now, "yyyy/MM", ub),
-    monthLabel: format(now, "MM", ub),
-    today: Number(format(now, "d", ub)),
-    daysInMonth: monthDays.length,
-    /** 0 = Monday … 6 = Sunday */
-    firstWeekday: Number(format(first, "i", ub)) - 1,
-    /** day of month → stats (days without requests are missing) */
-    days: Object.fromEntries(
-      monthDays.flatMap((d) => {
-        const s = days.get(dayKey(d));
-        return s ? [[Number(format(d, "d", ub)), s]] : [];
-      }),
-    ) as Record<number, DayStat>,
-  };
 }
 
 /** Average time from arrival to resolved/rejected, e.g. "26ц 36мин"; the chatbot's average is weighted by its count. */
