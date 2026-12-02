@@ -1,16 +1,16 @@
 /**
  * Full-screen frame of the TV board: one flat dark surface. Everything inside is sized in `em`, and
- * 1em is the smaller of 1% of the width and 1.78% of the height, so 1920×1080 and 3840×2160 look
+ * 1em is the smaller of 0.94% of the width and 1.6% of the height (the space inside the tv-side/tv-top gaps, see globals.css), so 1920×1080 and 3840×2160 look
  * the same and the page never scrolls. Pass `min` to keep text readable on small screens (loading /
  * error). Colours come only from the tokens in globals.css (surface, ink, done, open, late …).
  */
 export function TvShell({ children, min = false }: { children: React.ReactNode; min?: boolean }) {
   return (
     <main
-      style={{ fontSize: min ? "max(16px, min(1vw, 1.7778vh))" : "min(1vw, 1.7778vh)" }}
+      style={{ fontSize: min ? "max(16px, min(0.94vw, 1.5965vh))" : "min(0.94vw, 1.5965vh)" }}
       className="h-screen w-full overflow-hidden bg-surface font-sans tabular-nums text-ink"
     >
-      <div className="flex h-full min-h-0 flex-col gap-[0.7em] px-tv-side py-[0.8em]">{children}</div>
+      <div className="flex h-full min-h-0 flex-col gap-[0.7em] px-tv-side py-tv-top">{children}</div>
     </main>
   );
 }

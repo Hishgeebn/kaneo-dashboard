@@ -18,10 +18,10 @@ function fixedTextSizes(source) {
   return source.match(/\btext-(?:xs|sm|base|lg|\[\d+(?:\.\d+)?px\])(?![\w-])/g) ?? [];
 }
 
-test("home page main element has home-tv, and .home-tv scales with min(1vw, 1.7778vh)", () => {
+test("home page main element has home-tv, and .home-tv scales with min(0.94vw, 1.5965vh)", () => {
   assert.match(read("src/app/page.tsx"), /<main className="home-tv /);
   const css = read("src/app/globals.css");
-  assert.match(css, /\.home-tv\s*\{[^}]*font-size:\s*min\(1vw, 1\.7778vh\)/);
+  assert.match(css, /\.home-tv\s*\{[^}]*font-size:\s*min\(0\.94vw, 1\.5965vh\)/);
 });
 
 test("rejects fixed px text sizes: the checker flags text-sm and text-[24px]", () => {
@@ -57,7 +57,7 @@ function fixedMinSizes(source) {
 test("home page fits small TV browsers: no fixed min width/height, scaled on any landscape screen", () => {
   const main = read("src/app/page.tsx").match(/<main className="([^"]+)"/)[1];
   assert.deepEqual(fixedMinSizes(main), []);
-  assert.match(read("src/app/globals.css"), /@media \(orientation: landscape\)\s*\{\s*\.home-tv\s*\{\s*font-size:\s*min\(1vw, 1\.7778vh\)/);
+  assert.match(read("src/app/globals.css"), /@media \(orientation: landscape\)\s*\{\s*\.home-tv\s*\{\s*font-size:\s*min\(0\.94vw, 1\.5965vh\)/);
 });
 
 test("rejects a home page with a fixed min size: the checker flags min-w-7xl and min-h-190", () => {

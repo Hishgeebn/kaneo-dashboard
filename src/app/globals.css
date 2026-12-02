@@ -21,9 +21,12 @@
   --color-late: #f0584a;
   --color-amber: #f2b33d; /* only «due within 72 hours» text */
 
-  /* The TV's touch frame covers its left and right edges: both TV pages («/», /tasks) keep this gap
-     there (class px-tv-side). In vw, so it is the same share of any screen. */
-  --spacing-tv-side: 2.5vw;
+  /* The office TV (55-inch, touch frame over its edges): both TV pages («/», /tasks) keep about 3.5 cm
+     free on every side (classes px-tv-side, py-tv-top). 55-inch 16:9 = 121.8 × 68.5 cm, so 3.5 cm =
+     2.9vw / 5.1vh. Change these together with the 1em formula below and in tv/TvShell.tsx:
+     min((1 - 2·side/100)vw, (1 - 2·top/100)·1.7778vh) = min(0.94vw, 1.5965vh). */
+  --spacing-tv-side: 2.9vw;
+  --spacing-tv-top: 5.1vh;
 }
 
 body {
@@ -62,13 +65,13 @@ body {
 }
 
 /* Home page «/»: on any landscape screen (the TV, whose browser may report only 1280×720 or 960×540)
-   1em = the smaller of 1% of the width and 1.78% of the height, so the page fits one screen and scales
+   1em = the smaller of 0.94% of the width and 1.6% of the height (the space inside the tv-side/tv-top gaps), so the page fits one screen and scales
    with it; a portrait screen uses a plain 16px. */
 .home-tv {
   font-size: 16px;
 }
 @media (orientation: landscape) {
   .home-tv {
-    font-size: min(1vw, 1.7778vh);
+    font-size: min(0.94vw, 1.5965vh);
   }
 }
