@@ -34,7 +34,7 @@ src/
       client.ts          GET from the chatbot backend; cached with "use cache"
     live.ts              open SSE streams (one process, in memory)
     dashboard.ts         all dashboard numbers (date-fns, Ulaanbaatar time)
-  components/            one file per widget; only TodayPie uses Recharts; AutoScroll scrolls the open-request list down in a loop (lib/auto-scroll.ts; SCROLL_SECONDS_PER_ROW in lib/timing.ts), OpenWeeks is the weekly backlog bars
+  components/            one file per widget; only TodayPie uses Recharts; OpenRequests lists overdue requests and supports manual scrolling, OpenWeeks is the weekly backlog bars
   app/page.tsx           reads ?period=7d|1m|6m&source=all|app|chatbot and renders the widgets: left the open-request list (what is NOT resolved, big, auto-scrolling) with the weekly backlog bars under it, right the four KPI cards and the top types / rejection reasons; TV-sized: `.home-tv` makes 1em follow the screen, so all home components use em, never px text (tests/home-tv-scale.test.mjs)
   app/tasks/             «Ажлын явц» page (/tasks) + its loading.tsx / error.tsx; reads ?project=<id>&assignee=<user id|none>&tv=0
   components/tv/         the TV view of /tasks: TvShell (full screen, em units), TvTopBar, TvHero, TvLanes, TvPeople, TvLate, StackBar, Rotator
@@ -92,15 +92,17 @@ may add up to more than «Татгалзсан»; the backend does not drop test
 | Widget | Kaneo source | Chatbot API source |
 |---|---|---|
 | 7 хоног бүрийн эцэст шийдвэрлээгүй байсан (bars) | replayed from each card's created / closed date: open at a week's end = created by then and not closed by then (Mon–Sun, Ulaanbaatar time; the newest week ends now) | today's `totals.open` walked back by the daily `arrived − resolved − rejected` of `daily[]` |
-| Ирсэн / Шийдвэрлэсэн / Татгалзсан | task `status` (`done`, `rejected`, others = open) | `totals.arrived / resolved / rejected` (rejected = staff rejections + rule refusals) |
-| Хамгийн их ирсэн хүсэлтүүд | the `**Хүсэлт:**` (or older `**Хүсэлтийн төрөл:**`) line in the description | `by_type[].arrived`, shown as `№number title` so it adds up with Kaneo's |
-| Татгалзсан шалтгаанууд | red labels on the task | `rejection_reasons[]` counts, zero rows hidden (failed rule → «Төлбөрийн өртэй», …; a person → «Ажилтан татгалзсан») |
-| Шийдвэрлээгүй хүсэлт (list, whole backlog, any period) | every Kaneo card not done/rejected; «хугацаа хэтэрсэн» = due date passed | `totals.open` and `totals.overdue_open` are added to the counts; only the late ones (`overdue.open`, max 50) are listed, as «Чатбот», by office; the rest show as «Чатботын N хүсэлт хугацаандаа явж байна». Rows carry no student name or code: the TV is in a public office |
-| Хоцорч хаагдсан | closed after its `dueDate` (in the period) | `totals.closed_late` |
-| Дундаж хугацаа | created → last `status_changed` to done/rejected | `decision_time.avg_hours`, weighted by `decision_time.count` |
-| Өнөөдөр (header) | arrivals by `createdAt`, `done` by close date | `daily[]` |
+| Шийдвэрлэсэн / Татгалзсан | task status; synced chatbot rejections require a verified staff actor in fallback mode | successful resolutions from the API and staff rejections from the staff category |
+| Татгалзсан хүсэлтийн төрлүүд | counts for the three most common types of included rejections | published by_type[].staff_rejected counts, or the full type counts when all rejections are by staff |
+| Шийдвэрлээгүй хүсэлт | open cards that arrived in the selected period | period arrivals minus resolved, rejected and cancelled |
+| Хугацаа хэтэрсэн | all currently open cards past due, across arrival dates, with the available office and assignee | totals.overdue_open with rows and offices from overdue.open (max 50) |
+| Azaa AI-ийн шийдвэрлэлт | AI from KANEO_AI_USER_IDS; verified staff from KANEO_STAFF_USER_IDS | Uses DONE-only ai_resolved and person_resolved when available. Otherwise separates successful Azaa AI and staff decisions using auto/person totals and the staff rejection count, when those counts reconcile. |
+| Хаах дундаж хугацаа | elapsed time from arrival to the recorded status change to done/rejected, excluding missing or invalid times. | decision_time.avg_hours weighted by decision_time.count |
+| Өнөөдөр (header) | arrivals by createdAt, done by close date, actors from configured user IDs | daily totals and direct actor counts, or an exact split derived from a matching period rollup |
 
-The open list counts the whole backlog, not the period. A chatbot request's `days_late` and a Kaneo
+The selected period's total is resolved plus open plus included rejections. Chatbot cancellations and rule refusals from the API do not contribute to that total. Rows carry no student name or code.
+When the office is missing, the row shows the available Kaneo project, waiting role, and assignee.
+The AI card indicates incomplete attribution if the source cannot identify the AI resolutions. A chatbot request's `days_late` and a Kaneo
 card's calendar days can differ by one.
 
 Excluded: archived tasks, tasks with no request-type line (internal work), and test
@@ -110,7 +112,7 @@ submissions matching `KANEO_TEST_MARKERS`.
 `KANEO_AI_USER_IDS`; until then every resolution counts as "Ажилтан".
 
 Kaneo data is cached for 60 s and chatbot data for 30 s, and open pages reload every 5 minutes; all timers live in `src/lib/timing.ts`. The header
-shows when each was last loaded and from which projects; the **Шинэчлэх** button reloads both right away.
+shows when Kaneo was last loaded; the **Шинэчлэх** button reloads both right away.
 
 ## Ажлын явц (`/tasks`)
 

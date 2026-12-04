@@ -38,11 +38,7 @@ export function Header({ data }: { data: Dashboard }) {
         <div className="mt-[0.4em] flex items-center gap-[0.8em] text-[1em] font-medium text-sky-100/90">
           <RefreshButton />
           <LiveStatus />
-          <span>
-            Kaneo-оос {loaded.fetchedAt}-д шинэчилсэн ·{" "}
-            {loaded.projects.map((p) => `${p.name}: ${p.count}`).join(", ") || "төсөл олдсонгүй"}
-            {loaded.chatbotAt && ` · Чатбот: ${loaded.chatbotAt}`}
-          </span>
+          <span>Kaneo-оос {loaded.fetchedAt}-д шинэчилсэн</span>
         </div>
         {loaded.chatbotProblem && (
           <p role="status" className="mt-[0.4em] inline-block rounded-full bg-amber-400/20 px-[0.8em] py-[0.15em] text-[1em] font-semibold text-amber-100 ring-1 ring-amber-300/40">
@@ -54,8 +50,7 @@ export function Header({ data }: { data: Dashboard }) {
         )}
       </div>
 
-      {/* «Өнөөдөр»: fills the header width right of the title, so it reads as one long band. */}
-      <div data-today className="relative flex min-w-0 max-w-[62em] flex-1 items-end justify-between gap-[3em] self-start rounded-3xl border border-white/20 bg-gradient-to-b from-[#3D86F8]/95 to-[#0B63F6]/95 px-[2em] py-[0.8em] shadow-xl shadow-blue-900/20 backdrop-blur-md">
+      <div data-today className="relative flex min-w-0 items-end gap-[2em] self-start rounded-3xl border border-white/20 bg-gradient-to-b from-[#3D86F8]/95 to-[#0B63F6]/95 px-[2em] py-[0.8em] shadow-xl shadow-blue-900/20 backdrop-blur-md">
         <div className="shrink-0">
           <div className="flex items-baseline gap-[0.6em]">
             <p className="text-[1.4em] font-semibold uppercase tracking-wider text-sky-50">Өнөөдөр</p>
@@ -66,15 +61,15 @@ export function Header({ data }: { data: Dashboard }) {
             <Stat label="Шийдвэрлэсэн" value={today.staff + today.ai + today.chatbot} />
           </div>
         </div>
-        {/* Today's decisions by type, as big numbers (a thin line separates them from the totals). */}
-        <ul aria-label="Өнөөдрийн шийдвэр төрлөөр" className="flex items-end gap-[2.4em] border-l border-white/30 pl-[2.4em]">
-          {todaySplit({ arrived: today.arrived, staff: today.staff, ai: today.ai, chatbot: loaded.chatbotAt ? today.chatbot : null }).map((r) => (
+        {/* Today's resolutions by who handled them, as big numbers (a thin line separates them from the totals). */}
+        <ul aria-label="Өнөөдрийн шийдвэрлэсэн хүсэлт хариуцагчаар" className="flex items-end gap-[2.4em] border-l border-white/30 pl-[2.4em]">
+          {todaySplit(today.attribution).map((r) => (
             <li key={r.label}>
-              <p className="flex items-center gap-[0.4em] text-[1.2em] font-medium leading-tight text-sky-100">
+              <p className="flex items-center gap-[0.4em] whitespace-nowrap text-[1.2em] font-medium leading-tight text-sky-100">
                 <span aria-hidden className="size-[0.7em] shrink-0 rounded-full" style={{ background: r.color, boxShadow: "0 0 0 1.5px #fff" }} />
                 {r.label}
               </p>
-              <p className="text-[3.2em] font-bold leading-none tabular-nums text-white">{r.value}</p>
+              <p className="text-[3.2em] font-bold leading-none tabular-nums text-white">{r.value ?? "?"}</p>
             </li>
           ))}
         </ul>

@@ -11,6 +11,7 @@ const schema = z.object({
   KANEO_TASKS_WORKSPACE_ID: z.string().trim().default(DEFAULTS.KANEO_TASKS_WORKSPACE_ID),
   KANEO_EXCLUDE_PROJECTS: z.string().default(DEFAULTS.KANEO_EXCLUDE_PROJECTS),
   KANEO_AI_USER_IDS: z.string().default(""),
+  KANEO_STAFF_USER_IDS: z.string().default(""),
   KANEO_TEST_MARKERS: z.string().default(DEFAULTS.KANEO_TEST_MARKERS),
   /** Projects whose cards are the chatbot's requests (counted from CHATBOT_API_URL when it works). */
   KANEO_CHATBOT_PROJECTS: z.string().default(DEFAULTS.KANEO_CHATBOT_PROJECTS),
@@ -31,6 +32,7 @@ export const env = {
   ...parsed,
   /** Kaneo user ids whose resolutions count as "Azaa AI". */
   aiUserIds: new Set(list(parsed.KANEO_AI_USER_IDS)),
+  staffUserIds: new Set(list(parsed.KANEO_STAFF_USER_IDS)),
   /** Substrings (title/description) that mark test submissions. */
   testMarkers: list(parsed.KANEO_TEST_MARKERS),
   /** Projects whose name contains one of these are skipped (staging, test boards…). */

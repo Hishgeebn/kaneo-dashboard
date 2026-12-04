@@ -1,12 +1,16 @@
 import "server-only";
 import { tz } from "@date-fns/tz";
-import { differenceInMinutes, format, isAfter, startOfDay, subDays } from "date-fns";
+import { format, startOfDay, subDays } from "date-fns";
 import { connection } from "next/server";
 import { getChatbotDashboard } from "@/lib/chatbot/client";
 import type { ChatbotDashboard } from "@/lib/chatbot/schema";
+import { averageDecisionTime } from "@/lib/decision-time";
 import { env } from "@/lib/env";
 import { getStudentRequests, type StudentRequest } from "@/lib/kaneo/requests";
-import { isClosedLate, openBoard, openByWeek } from "@/lib/open-requests";
+import { openBoard, openByWeek } from "@/lib/open-requests";
+import { chatbotRuleRejections, resolutionBreakdown } from "@/lib/resolution-breakdown";
+import { requestCounts, staffRejectedTypes } from "@/lib/request-counts";
+import { chatbotDayAttribution } from "@/lib/today";
 
 /** All dates are grouped by Ulaanbaatar local time. */
 const ub = { in: tz("Asia/Ulaanbaatar") };
@@ -30,11 +34,12 @@ export type Ranked = { label: string; value: number };
 export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
 
 export async function getDashboard(period: PeriodKey, source: SourceKey) {
-  const { requests: kaneo, fetchedAt, sources } = await getStudentRequests();
+  const { requests: kaneo, fetchedAt } = await getStudentRequests();
   // The weekly backlog chart needs ~8 weeks of chatbot days, so it asks for 6m once more (cached).
-  const [status, longStatus] = await Promise.all([
+  const [status, longStatus, weekStatus] = await Promise.all([
     source === "app" ? "off" : getChatbotDashboard(period),
     source === "app" || period === "6m" ? null : getChatbotDashboard("6m"),
+    source === "app" || period === "7d" ? null : getChatbotDashboard("7d"),
   ]);
   const bot = typeof status === "object" ? status : null;
   await connection(); // the rest depends on the current time, so run it per request
@@ -44,48 +49,62 @@ export async function getDashboard(period: PeriodKey, source: SourceKey) {
   const isChatbotCard = (r: StudentRequest) => env.chatbotProjects.some((w) => r.project.toLowerCase().includes(w));
   const shown = kaneo.filter((r) => (isChatbotCard(r) ? source !== "app" && !bot : source !== "chatbot"));
 
-  const from = startOfDay(subDays(now, PERIODS[period].days - 1), ub);
-  const requests = shown.filter((r) => !isAfter(from, r.createdAt));
+  const from = startOfDay(subDays(now, PERIODS[period].days - 1, ub), ub);
+  const isInPeriod = (r: StudentRequest) => r.createdAt >= from && r.createdAt <= now;
+  const requests = shown.filter(isInPeriod);
   const resolved = requests.filter((r) => r.outcome === "resolved");
-  const rejected = requests.filter((r) => r.outcome === "rejected");
+  const closedRejected = requests.filter((r) => r.outcome === "rejected");
+  const rejected = closedRejected.filter((r) => !isChatbotCard(r) || r.verifiedStaffClose);
+  const unverifiedChatbotRejections = closedRejected.some((r) => isChatbotCard(r) && !r.verifiedStaffClose && r.closedBy !== "ai");
+  const ruleRejected = chatbotRuleRejections(bot);
+  const chatbotStaffRejected = bot
+    ? ruleRejected === null ? null : bot.totals.rejected - ruleRejected
+    : unverifiedChatbotRejections ? null : 0;
 
   // Long history only when the chatbot answered; otherwise its Kaneo cards are already in `shown`.
   const history = bot && (period === "6m" ? bot : typeof longStatus === "object" && longStatus ? longStatus : null);
 
   const days = dailyStats(shown);
   addChatbotDays(days, bot?.daily ?? []);
+  const today = dayKey(now);
+  const aiConfigured = env.aiUserIds.size > 0;
+  const todayKaneo = resolutionBreakdown(shown.filter((r) => r.outcome === "resolved" && r.closedAt && dayKey(r.closedAt) === today), aiConfigured, null);
+  const todayChatbot = chatbotDayAttribution(bot?.daily.find((day) => day.date === today),
+    [weekStatus, bot].flatMap((report) => {
+      if (!report || typeof report !== "object") return [];
+      const split = resolutionBreakdown([], false, report);
+      return [{
+        resolved: report.totals.resolved, daily: report.daily,
+        ai: split.aiBreakdownComplete ? split.aiResolved : null, staff: split.staffResolved,
+      }];
+    }),
+  );
+  const attribution = {
+    ai: todayKaneo.aiBreakdownComplete && todayChatbot.ai !== null ? todayKaneo.aiResolved + todayChatbot.ai : null,
+    staff: todayKaneo.staffResolved !== null && todayChatbot.staff !== null ? todayKaneo.staffResolved + todayChatbot.staff : null,
+  };
 
   return {
     period,
     source,
-    /** When the data was last loaded from Kaneo / the chatbot API, and from which projects. */
+    /** When Kaneo data was last loaded, and whether chatbot data was unavailable. */
     loaded: {
       fetchedAt: format(fetchedAt, "HH:mm", ub),
-      projects: sources,
-      chatbotAt: bot ? format(new Date(bot.generated_at), "HH:mm", ub) : null,
       /** Why the chatbot API was not used, when it should have been. */
       chatbotProblem: status === "error" || status === "denied" ? status : null,
     },
-    today: { label: format(now, "MM/dd", ub), ...(days.get(dayKey(now)) ?? emptyDay()) },
+    today: { label: format(now, "MM/dd", ub), ...(days.get(today) ?? emptyDay()), attribution },
     kpi: {
-      total: requests.length + (bot?.totals.arrived ?? 0),
-      resolved: resolved.length + (bot?.totals.resolved ?? 0),
-      rejected: rejected.length + (bot?.totals.rejected ?? 0),
-      /** Closed after their due date (open late ones are in `open`). */
-      closedLate: requests.filter(isClosedLate).length + (bot?.totals.closed_late ?? 0),
-      avgDuration: averageDuration(requests, bot),
+      ...requestCounts({ open: requests.length - resolved.length - closedRejected.length, resolved: resolved.length, rejected: rejected.length }, bot?.totals, chatbotStaffRejected),
+      ...resolutionBreakdown(resolved, aiConfigured, bot),
+      decisionTime: averageDecisionTime(requests, bot),
     },
-    topTypes: rank([
-      ...requests.map((r) => ({ label: r.type, value: 1 })),
-      ...(bot?.by_type ?? []).map((t) => ({ label: `№${t.number} ${t.title}`, value: t.arrived })),
-    ]),
-    // Counts per reason; one request can have several, so they may add up to more than `rejected`.
-    rejectReasons: rank([
-      ...requests.flatMap((r) => r.rejectReasons.map((label) => ({ label, value: 1 }))),
-      ...(bot?.rejection_reasons ?? []).map((r) => ({ label: r.label, value: r.count })),
-    ]),
-    /** The current backlog, whatever the period (see open-requests.ts). */
-    open: openBoard(shown, history ?? bot, now),
+    rejectedTypes: rank([
+      ...rejected.map((r) => ({ label: r.type, value: 1 })),
+      ...staffRejectedTypes(bot, chatbotStaffRejected),
+    ], 3),
+    /** Current backlog across all arrival dates. */
+    open: openBoard(shown, bot, now),
     /** Unresolved at each week's end, or null when the chatbot's history could not be loaded. */
     openWeeks: bot && !history ? null : openByWeek(shown, history, now),
   };
@@ -119,19 +138,6 @@ function addChatbotDays(days: Map<string, DayStat>, daily: ChatbotDashboard["dai
     stat.chatbot += d.resolved;
     days.set(d.date, stat);
   }
-}
-
-/** Average time from arrival to resolved/rejected, e.g. "26ц 36мин"; the chatbot's average is weighted by its count. */
-function averageDuration(requests: StudentRequest[], bot: ChatbotDashboard | null): string | null {
-  const minutes = requests
-    .filter((r) => r.closedAt && r.durationKnown)
-    .map((r) => differenceInMinutes(r.closedAt!, r.createdAt));
-  const botCount = bot?.decision_time.count ?? 0;
-  const count = minutes.length + botCount;
-  if (count === 0) return null;
-  const total = minutes.reduce((a, b) => a + b, 0) + (bot?.decision_time.avg_hours ?? 0) * 60 * botCount;
-  const avg = Math.round(total / count);
-  return `${Math.floor(avg / 60)}ц ${avg % 60}мин`;
 }
 
 /** Top 5 labels by summed value. */

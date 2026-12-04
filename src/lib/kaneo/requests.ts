@@ -7,6 +7,7 @@ import { getActivities, getAllTasks, getProjects, type KaneoActivity, type Kaneo
 
 /** A student request, simplified from a Kaneo task. */
 export type StudentRequest = {
+  id: string;
   /** Kaneo project name. */
   project: string;
   number: number | null;
@@ -15,6 +16,8 @@ export type StudentRequest = {
   /** Board column name, e.g. "Шалгаж байна". */
   status: string;
   assignee: string | null;
+  office: string | null;
+  waitingRole: string | null;
   type: string;
   outcome: "resolved" | "rejected" | "open";
   rejectReasons: string[];
@@ -24,6 +27,7 @@ export type StudentRequest = {
   durationKnown: boolean;
   dueAt: Date | null;
   closedBy: "staff" | "ai" | null;
+  verifiedStaffClose: boolean;
 };
 
 /** Red labels are rejection reasons ("Баримт дутуу", …). */
@@ -46,12 +50,12 @@ function isTestSubmission(task: KaneoTask): boolean {
   return env.testMarkers.some((marker) => text.includes(marker));
 }
 
-/** The last time the task was moved to done/rejected. */
-function lastClose(activity: KaneoActivity[]) {
+/** The last time the task was moved to its current final column. */
+function lastClose(activity: KaneoActivity[], status: string) {
   return activity
     .filter((a) => a.type === "status_changed")
     .map((a) => ({ ...a, change: statusChange.safeParse(a.eventData).data }))
-    .filter((a) => a.change?.newStatus === "done" || a.change?.newStatus === "rejected")
+    .filter((a) => a.change?.newStatus === status)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .at(-1);
 }
@@ -63,17 +67,24 @@ function toStudentRequest(
   columns: Record<string, string>,
 ): StudentRequest {
   const outcome = task.status === "done" ? "resolved" : task.status === "rejected" ? "rejected" : "open";
-  const statusClose = outcome === "open" ? undefined : lastClose(activity);
+  const statusClose = outcome === "open" ? undefined : lastClose(activity, task.status);
   // Some integrations (e.g. the СЭЗИС app) create tasks directly in a final column, with no
   // status change logged. Then the "created" entry is the best close time we have.
   const close = statusClose ?? (outcome === "open" ? undefined : activity.find((a) => a.type === "created"));
+  const staffCandidate = statusClose?.userId?.toLowerCase();
+  const description = task.description ?? "";
+  const office = /^\s*\*\*(?:Хариуцах алба|Алба|Хэлтэс):\*\*[ \t]*([^\r\n]+)/m.exec(description)?.[1].trim();
+  const waitingRole = /^\s*\*\*Хүлээж буй дүр:\*\*[ \t]*([^\r\n]+)/m.exec(description)?.[1].trim();
 
   return {
+    id: task.id,
     project,
     number: task.number,
     title: task.title,
     status: columns[task.status] ?? task.status,
     assignee: task.assigneeName ?? null,
+    office: office || null,
+    waitingRole: waitingRole || null,
     type: requestType(task) ?? "Тодорхойгүй",
     outcome,
     rejectReasons: task.labels.filter((l) => l.color === REJECT_LABEL_COLOR).map((l) => l.name),
@@ -81,7 +92,8 @@ function toStudentRequest(
     closedAt: close ? new Date(close.createdAt) : outcome === "open" ? null : new Date(task.createdAt),
     durationKnown: statusClose !== undefined,
     dueAt: task.dueDate ? new Date(task.dueDate) : null,
-    closedBy: close ? (close.userId && env.aiUserIds.has(close.userId.toLowerCase()) ? "ai" : "staff") : null,
+    closedBy: close?.userId ? (env.aiUserIds.has(close.userId.toLowerCase()) ? "ai" : "staff") : null,
+    verifiedStaffClose: Boolean(staffCandidate && !env.aiUserIds.has(staffCandidate) && env.staffUserIds.has(staffCandidate)),
   };
 }
 

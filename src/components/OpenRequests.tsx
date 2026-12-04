@@ -1,44 +1,32 @@
 import clsx from "clsx";
 import type { OpenBoard } from "@/lib/dashboard";
 import type { OpenRow } from "@/lib/open-requests";
-import { AutoScroll } from "./AutoScroll";
 import { Card } from "./Card";
 
 /**
- * Requests that are not done yet: the goal of the home page is to see what is NOT resolved, big.
+ * Selected-period open count and the current overdue backlog.
  * PRIVACY: public office TV, so rows carry no student name or code (see OpenRow).
  */
-export function OpenRequests({ board }: { board: OpenBoard }) {
-  const { total, overdue, rows, unlisted } = board;
+export function OpenRequests({ board, periodOpen }: { board: OpenBoard; periodOpen: number }) {
+  const { overdue, rows, unlisted } = board;
 
   return (
     <Card className="px-[1.2em] py-[0.9em]">
       <div className="flex items-center gap-[3em] border-b border-slate-100 pb-[0.5em]">
-        <Stat as="h2" label="Шийдвэрлээгүй хүсэлт" value={total} className="text-slate-800" />
+        <Stat as="h2" label="Шийдвэрлээгүй хүсэлт" value={periodOpen} className="text-slate-800" />
         <Stat as="p" label="Хугацаа хэтэрсэн" value={overdue} className={overdue > 0 ? "text-amber-500" : "text-slate-400"} />
       </div>
 
-      {total === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.4em] text-[2em] text-slate-500">
-          <svg className="size-[2em] text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-            <path d="M22 4 12 14.01l-3-3" />
-          </svg>
-          <p>Шийдвэрлээгүй хүсэлт алга</p>
+      {rows.length > 0 ? (
+        <div className="mt-[0.65em] min-h-0 flex-1 overflow-y-auto" role="region" aria-label="Хугацаа хэтэрсэн хүсэлтүүд" tabIndex={0}>
+          <ul className="grid gap-[0.45em]">
+            {rows.map((r) => <Row key={r.key} r={r} />)}
+          </ul>
         </div>
-      ) : (
-        <>
-          {rows.length === 0 && <p className="py-[1em] text-center text-[2em] text-slate-500">Хугацаа хэтэрсэн хүсэлт алга</p>}
-          {rows.length > 0 && (
-            <AutoScroll>
-              {rows.map((r) => (
-                <Row key={r.key} r={r} />
-              ))}
-            </AutoScroll>
-          )}
-          {unlisted > 0 && <p className="pt-[0.4em] text-[1.1em] text-slate-500">Чатботын {unlisted} хүсэлт хугацаандаа явж байна</p>}
-        </>
-      )}
+      ) : overdue === 0 ? (
+        <p className="flex flex-1 items-center justify-center text-[2em] text-slate-500">Хугацаа хэтэрсэн хүсэлт алга</p>
+      ) : null}
+      {unlisted > 0 && <p className="pt-[0.4em] text-[1.1em] text-slate-500">{unlisted} хугацаа хэтэрсэн хүсэлтийн дэлгэрэнгүй ирээгүй</p>}
     </Card>
   );
 }
@@ -54,21 +42,24 @@ function Stat({ label, value, className, as: Label }: { label: string; value: nu
 }
 
 function Row({ r }: { r: OpenRow }) {
-  const owner = r.assignee ? `Хариуцагч: ${r.assignee}` : r.office ? `Алба: ${r.office}` : "Хариуцагчгүй";
+  const location = r.office ? "Алба: " + r.office : "Алба тодорхойгүй";
+  const details = [
+    r.waitingRole && "Хүлээж буй дүр: " + r.waitingRole,
+    r.assignee && "Хариуцагч: " + r.assignee,
+    !r.office && r.project && "Kaneo: " + r.project,
+  ].filter(Boolean).join(" · ");
+  const owner = details ? location + " · " + details : location;
   const type = r.number !== null ? `#${r.number} ${r.type}` : r.type;
   return (
     <li
-      className={clsx(
-        "grid h-[4em] grid-cols-[1fr_10em_13em] items-center gap-x-[1em] border-b border-l-[0.3em] border-b-slate-100 pl-[0.6em]",
-        r.overdue ? "border-l-amber-400" : "border-l-transparent",
-      )}
+      className="grid h-[4em] grid-cols-[1fr_10em_13em] items-center gap-x-[1em] border-b border-l-[0.3em] border-b-slate-100 border-l-amber-400 pl-[0.6em]"
     >
       <div className="min-w-0">
         <p className="min-w-0 truncate text-[1.45em] font-semibold leading-tight text-slate-800" title={type}>
           {r.number !== null && <span className="text-slate-400">#{r.number} </span>}
           {r.type}
         </p>
-        <p className="min-w-0 truncate text-[1.1em] text-slate-500" title={owner}>
+        <p className="min-w-0 truncate text-[1.1em] font-medium text-slate-700" title={owner}>
           {owner}
         </p>
       </div>
@@ -76,10 +67,10 @@ function Row({ r }: { r: OpenRow }) {
         {r.status}
       </span>
       <div className="min-w-0 text-right">
-        <p className={clsx("truncate text-[1.35em] font-bold leading-tight", r.overdue ? "text-amber-500" : "text-slate-600")} title={r.dueText}>
+        <p className="truncate text-[1.35em] font-bold leading-tight text-amber-500" title={r.dueText}>
           {r.dueText}
         </p>
-        {r.due && <p className="text-[1.05em] tabular-nums text-slate-400">{r.due}</p>}
+        <p className="text-[1.05em] tabular-nums text-slate-400">{r.due}</p>
       </div>
     </li>
   );
