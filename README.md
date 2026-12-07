@@ -24,7 +24,7 @@ src/
     defaults.ts          non-secret settings in code (API URL, workspace ids, project names); .env only needs the secrets (KANEO_API_TOKEN, KANEO_WEBHOOK_SECRET, CHATBOT_DASHBOARD_TOKEN). Public repo: never put a secret here
     home-charts.ts       home page chart maths: daily/weekly arrived vs decided (`flowSeries`), Azaa AI vs staff share (`decidedShare`), today from Kaneo cards (`todayOf`); pure
     open-requests.ts     home page's «Шийдвэрлээгүй хүсэлт» list (Kaneo cards + open chatbot cards joined to the API by `Чатботын хүсэлт #id` + API late requests → rows, totals); pure, no student names by design
-    tasks-progress.ts    «Ажлын явц» maths (tasks + columns + members → totals, per project, per person), filter links (`filterHref`), avatar tone and initials (`toneOf`, `initials`), subtask nesting (`subtaskParents`, `nestSubtasks`) and the status-change check (`canMoveTask`); pure, no network
+    tasks-progress.ts    «Ажлын явц» maths (tasks + columns + members → totals, per project, per system (`bySystem`, `systemOptions`), per person), filter links (`filterHref`), avatar tone and initials (`toneOf`, `initials`), subtask nesting (`subtaskParents`, `nestSubtasks`) and the status-change check (`canMoveTask`); pure, no network
     kaneo/
       schema.d.ts        Kaneo API types — GENERATED, run `npm run kaneo:types`
       client.ts          typed Kaneo API calls (openapi-fetch); the only write is `setTaskStatus` (PUT /task/status/{id})
@@ -38,9 +38,9 @@ src/
     dashboard.ts         all dashboard numbers (date-fns, Ulaanbaatar time)
   components/            one file per widget: HomeTopBar, HomeHero (four big numbers), OpenRequests (AutoScroll scrolls it down in a loop; lib/auto-scroll.ts, SCROLL_SECONDS_PER_ROW in lib/timing.ts), FlowChart (plain CSS bars, the busiest bucket labelled: `peakIndex`), DecidedBy, Breakdown (top types + rejection reasons, two cards); shared: UfeBand (the slanted navy band), Segmented, Card + Corner, LiveStatus, RefreshButton
   app/page.tsx           reads ?period=7d|1m|6m and renders the TV board in the design mock's look (see «Look» below): the slanted navy band (title, «Шууд», load times, «Шинэчлэх»), the «Өнөөдөр» counts with the period switch, then left four number cards from one population (`homeTiles`: Ирсэн «сүүлийн 1 сар» (rule refusals left out), Зөвшөөрсөн, Татгалзсан «ажилтан шийдсэн», Цуцалсан; Зөвшөөрсөн + Татгалзсан = the «N шийдвэр» of «Хэн шийдсэн бэ?»; `sumCheck` shows an amber line in the top bar when the chatbot's counts disagree) over the open-request list (what is NOT resolved, auto-scrolling), right «Хэн шийдсэн бэ?», the «Өдөр бүр» chart and the top types / rejection reasons; TV-sized: `.home-tv` makes 1em follow the screen, so all home components use em, never px text (tests/home-tv-scale.test.mjs)
-  app/tasks/             «Ажлын явц» page (/tasks) + its loading.tsx / error.tsx; reads ?project=<id>&assignee=<user id|none>&tv=0; actions.ts = `changeTaskStatus` (server action)
+  app/tasks/             «Ажлын явц» page (/tasks) + its loading.tsx / error.tsx; reads ?project=<id>&assignee=<user id|none>&system=<label name|none>&tv=0; actions.ts = `changeTaskStatus` (server action)
   components/StatusSelect.tsx   /tasks only: the task's column as a select; choosing one saves it to Kaneo
-  components/tv/         the TV view of /tasks: TvShell (full screen, em units), TvTopBar, TvHero, TvLanes, TvPeople, TvLate, TvPersonTasks, Avatar, StackBar, Rotator; the list view uses TasksHeader, TaskFilters, TaskSummary, ProjectProgress, PeopleSummary, LateList, AssigneeCards
+  components/tv/         the TV view of /tasks: TvShell (full screen, em units), TvTopBar, TvFilterBar + PersonMenu (the filter row), TvHero, TvLanes, TvPeople, TvLate, TvPersonTasks, Avatar, StackBar, Rotator; the list view uses TasksHeader, TaskFilters, TaskSummary, ProjectProgress, PeopleSummary, LateList, AssigneeCards
   app/api/kaneo/webhook  Kaneo → drop caches → tell open pages
   app/api/events         server-sent events for open pages
 scripts/register-kaneo-webhook.mjs   point a Kaneo project's webhook here (dry run by default)
@@ -145,9 +145,19 @@ page links to the other. It is separate from the student-request overview and do
 - **Assignee:** the member's name; no assignee → «Хариуцагчгүй»; an assignee who is no longer a member
   keeps the name Kaneo sends, or shows «Тодорхойгүй хариуцагч».
 - **Progress %:** done ÷ total, rounded; 0 when there are no tasks.
-- **Filters:** `?project=<project id>&assignee=<user id | none>` (shareable link; `filterHref` builds it and
-  leaves empty values out). An unknown value is ignored (= Бүгд). Summary, project rows and person cards all
-  follow the filter. On the TV the rows set it; the list view (`?tv=0`) keeps its two selects.
+- **Systems («Системүүд»):** every Kaneo **label** on a task is one of UFE's systems (Mobile App, Infosys, eOffice, AI
+  development, Entra, Moodle, Admission, UFE web, UFE Tech, UFE Net, … and also «Strategic» / «Non-strategic»: every
+  label is shown, by the owner's choice). Source: `labels[].name` of each board task. `bySystem` gives one row per label
+  name with the same totals as a project; a task with several labels counts in **each** of its rows (so the rows can add
+  up to more than the task count; the summary never does); tasks with no label go to «Системгүй», always last. Order:
+  the most late first, then the most open work, then by name (like «Албад»). Label colours are not used (they are
+  Kaneo hexes, not our tokens).
+- **Filters:** `?project=<project id>&assignee=<user id | none>&system=<label name | none>` (shareable link;
+  `filterHref` builds it, URL-encodes every value — label names have spaces — and leaves empty values out). `none` for
+  `system` = «Системгүй». An unknown value is ignored (= Бүгд); label names must match exactly. Summary, «Албад»,
+  «Системүүд», «Хүмүүс», the late list and person mode all follow the filter. On the TV the filter row and the rows set
+  it; the list view (`?tv=0`) keeps its two selects (a chosen system rides along as a hidden field and is named under
+  them).
 - **Look (both TV pages and the list view)** — follows the design mock «UFE Tech — Хүсэлт ба ажлын самбар»: a light
   page (`surface`) with square white cards (`raised`, `hairline` outline, no shadows, no rounded corners), a dark navy
   band (`UfeBand`) that runs to the screen edges behind the title with a slanted bottom edge (it is only a background:
@@ -167,31 +177,40 @@ page links to the other. It is separate from the student-request overview and do
 - **TV view (default)** — a situation board for the wall screen (seen from 2–4 m). No scrolling: `TvShell` sets the
   font size to `min(0.94vw, 1.5965vh)` and everything inside is in `em`, so 1920×1080, 1280×720 and 3840×2160 look the
   same. It answers three questions and nothing else. The band says «Ажлын явц» and «UFE-ийн бүх төсөл · N алба · N хүн»
-  (or «Шүүлтүүр: <project>»; in person mode the title is «Ажлын явц · <name>»), «Шууд», «Шинэчилсэн HH:mm», a
-  «× Бүгд рүү» link back to `/tasks` whenever a project or person is chosen, and an outlined «Жагсаалтаар харах» link
-  to the list view (keeping the filter). There is **no filter bar**: the rows are the filter (plain links, the URL is
-  the state; each row is the whole touch target). Then three cards (grid 480fr · 560fr · 720fr):
+  (N хүн = people with tasks; with a filter «Шүүлтүүр: <project> · <person> · Систем: <label>»), «Шууд», «Шинэчилсэн
+  HH:mm», a «× Бүгд рүү» link back to `/tasks` when a system is chosen, and an outlined «Жагсаалтаар харах» link
+  to the list view (keeping the filter). Under the band the **filter row** of the design mock (`TvFilterBar`):
+  «Төсөл» chips in ONE row (Бүгд + every project; they never wrap: inactive chips shrink and end in «…», full name on
+  hover) and «Хүн» (`PersonMenu`): a button with an avatar stack and «Бүх хүн · N» that opens a menu of links, «Бүх хүн»
+  first, then **every** person (all members and anyone with tasks, never capped) and «Хариуцагчгүй» last; a «×» next
+  to it drops the chosen person. Each choice keeps the other filters. The rows below are filters too (plain links, the
+  URL is the state; each row is the whole touch target). A chosen system is named in the band subtitle
+  («Шүүлтүүр: Систем: Mobile App», or «Шүүлтүүр: Системгүй») with «× Бүгд рүү» back to `/tasks`. Then three cards
+  (grid 520fr · 580fr · 660fr):
   1. **How far along are we?** (`TvHero`, «Ерөнхий явц»): % done, one stacked bar (done green | open and not late
      blue | late red, thin gaps, always filling its track) and the three counts. Under it **What is late, and whose
-     is it?** (`TvLate`, «Хамгийн их хоцорсон»): the 5 most late open tasks (`lateTasks`: most days late first, ties
+     is it?** (`TvLate`, «Хамгийн их хоцорсон»): the 6 most late open tasks (`lateTasks`: most days late first, ties
      by the earlier due date): title over «Хэн · Алба» (two lines: the card is too narrow for one), days on the right.
-  2. **Which office is behind?** (`TvLanes`, «Албад»): one row per project, the most late first (`mostLateFirst`;
-     equal counts keep Kaneo's order): name, bar, the late count under the head «хоцорсон». A row opens `?project=`.
+  2. **Which office / system is behind?** (`TvLanes`): «Албад» (one row per project, the most late first,
+     `mostLateFirst`; equal counts keep Kaneo's order) and «Системүүд» (`bySystem`) take turns in ONE card: its pages
+     rotate through «Албад» then «Системүүд» (the head changes with the page). Chosen over two half-height cards so
+     every row keeps the full TV size and long label names («Non-strategic») still fit at 1920×1080 and 1280×720. A row:
+     name, bar, %, «N хоцорсон» (head «хоцорсноор»). A row opens `?project=` / `?system=`.
   3. **Who carries the most open work?** (`TvPeople`, «Хүмүүс»): most open tasks first, «Хариуцагчгүй» always last
-     (`unassignedLast`): avatar, name (12em column), the open and late numbers under one head «дутуу · хоцорсон». A
-     row opens `?assignee=` (keeping the chosen project).
-  «Албад» and «Хүмүүс» show 8 rows per screen (each an equal share of the card); more rows are split with `paginate`
+     (`unassignedLast`): avatar, name, bar, «N дутуу» «N хоцорсон». A row opens `?assignee=` (keeping the chosen
+     project and system).
+  «Албад» / «Системүүд» and «Хүмүүс» show 10 rows per screen (each an equal share of the card); more rows are split with `paginate`
   and `Rotator` switches page every `ROTATE_SECONDS` (15 s, `src/lib/timing.ts`) with «▬ ▬ 1/2» in the card head
   (no marks when one page is enough). Type scale in em of `TvShell` (1em ≈ 17 px at 1080p): band title 2.3, card
   head 1.39, hero % 5.57, row text 1.39, row numbers 1.62 bold Geologica, captions ≥ 1.28. Motion: bars grow once on
   first load and pages crossfade; both are off with reduced motion. The page reloads itself like «/» (`LiveStatus`,
   every `POLL_SECONDS`).
 - **Person mode (TV):** with `?assignee=` set, the cards give way to that person (`TvPersonTasks`): left a card
-  with their avatar, name, «N%» over «дууссан · M ажлаас», the bar, the counts Хоцорсон / Хийгдэж буй / Дууссан and
+  with their avatar, name and offices, «N%» next to «дууссан / M ажлаас», the bar, the counts Хоцорсон / Хийгдэж буй / Дууссан and
   «Шүүлтүүр цэвэрлэх»; right their **every** task in sections «Хоцорсон N», «Хийгдэж буй N», «Дууссан N»
   (`withSections`; open late first, then nearest due date, then done), subtasks under their parent with a «└»
-  connector, 10 rows per screen (4.6em), rotating like the rest (page marks in the corner). A row: status dot, title
-  (+ «2/5» on a parent; ends in «…»), project, ONE status cell («N хоног хоцорсон» red; the due MM/dd in amber when
+  connector, 10 rows per screen (3.6em, under the filter row), rotating like the rest (page marks in the corner). A row: status dot, title
+  (+ «2/5 дууссан» on a parent; ends in «…»), project, ONE status cell («N хоног хоцорсон» red; the due MM/dd in amber when
   within 72 h; otherwise MM/dd or «—»), the status select. The select is the only place the Kaneo column name shows;
   its column is as wide as the workspace's longest column name, so no name is cut. With a project chosen too, only
   that project's tasks.
@@ -214,7 +233,8 @@ page links to the other. It is separate from the student-request overview and do
   has focus.
 - **List view:** `/tasks?tv=0` for a desktop or a phone (no sideways scrolling at 360 px): the slanted navy band
   («UFE-ийн бүх төсөл», «Шинэчилсэн HH:mm», «Ажлын явц», «Шинэчлэх»), two filter selects (a GET form; choosing applies
-  at once, «Шүүх» without JavaScript), «Ерөнхий явц», «Албад» (most late first), «Хүмүүс» (8 people, each a link to
+  at once, «Шүүх» without JavaScript), «Ерөнхий явц», «Албад» (most late first), «Системүүд» (`bySystem` order,
+  each row a link to `?system=…&tv=0`), «Хүмүүс» (8 people, each a link to
   their tasks; counts wrap under the name instead of running off the screen; «Бүх N хүнийг харах» jumps to the cards),
   «Хамгийн их хоцорсон», then one card per person with all their tasks, each with its status select, and links to
   «Хүсэлтийн тойм» / «Дэлгэцийн харагдац» at the bottom.

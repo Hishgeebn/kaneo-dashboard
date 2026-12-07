@@ -4,7 +4,17 @@ import { format } from "date-fns";
 import { tz } from "@date-fns/tz";
 import { env } from "@/lib/env";
 import { getSubtaskParents, getWorkspaceTasks } from "@/lib/kaneo/tasks";
-import { assigneeOptions, buildTaskProgress, filterHref, lateTasks, toTaskItems, UNASSIGNED_KEY } from "@/lib/tasks-progress";
+import {
+  assigneeOptions,
+  buildTaskProgress,
+  filterHref,
+  lateTasks,
+  NO_SYSTEM_KEY,
+  systemOptions,
+  toTaskItems,
+  unassignedLast,
+  UNASSIGNED_KEY,
+} from "@/lib/tasks-progress";
 import Link from "next/link";
 import { AssigneeCards } from "@/components/AssigneeCards";
 import { LateList } from "@/components/LateList";
@@ -14,6 +24,7 @@ import { ProjectProgress } from "@/components/ProjectProgress";
 import { TaskFilters } from "@/components/TaskFilters";
 import { TaskSummary } from "@/components/TaskSummary";
 import { TasksHeader } from "@/components/TasksHeader";
+import { TvFilterBar } from "@/components/tv/TvFilterBar";
 import { TvHero } from "@/components/tv/TvHero";
 import { TvLanes } from "@/components/tv/TvLanes";
 import { TvLate } from "@/components/tv/TvLate";
@@ -31,7 +42,7 @@ export const metadata: Metadata = {
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 /**
- * «Ажлын явц»: ?project=<id>&assignee=<user id | none>.
+ * «Ажлын явц»: ?project=<id>&assignee=<user id | none>&system=<Kaneo label name | none>.
  * The default is the TV view (one screen, no scrolling, pages rotate; a chosen person gets their own task list);
  * ?tv=0 is the list view for a desktop or phone.
  */
@@ -65,51 +76,62 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
   const options = assigneeOptions(members, all);
   const project = projects.find((p) => p.id === first(params.project));
   const person = options.find((a) => a.key === first(params.assignee));
+  const chosenSystem = systemOptions(all).find((s) => s.key === first(params.system));
   const projectId = project?.id ?? "";
   const assignee = person?.key ?? "";
+  const system = chosenSystem?.key ?? "";
 
-  const progress = buildTaskProgress(projects, members, now, { projectId, assignee });
+  const progress = buildTaskProgress(projects, members, now, { projectId, assignee, system });
   // Subtask links only change nesting and the «2/5 дууссан» counts; totals never depend on them.
   const parentOf = await getSubtaskParents(all.map((t) => t.id).sort());
   const columnsByProject = Object.fromEntries(projects.map((p) => [p.id, p.columns.map(({ id, name }) => ({ id, name }))]));
   const empty = progress.summary.total === 0;
-  const late = lateTasks(progress.byAssignee.flatMap((p) => p.openTasks), desktop ? 6 : 5);
+  const late = lateTasks(progress.byAssignee.flatMap((p) => p.openTasks), 6);
   const emptyText =
-    projectId || assignee
+    projectId || assignee || system
       ? "Сонгосон шүүлтүүрт таарах ажил олдсонгүй. Шүүлтүүрийг цэвэрлэж бүх ажлыг харна уу."
       : "Энэ ажлын талбарт одоогоор ажил алга байна.";
 
   if (!desktop) {
-    // The rows of «Албад» / «Хүмүүс» are the filter (links); the band names what is chosen, with one «× Бүгд рүү».
-    const named = progress.byAssignee.filter((p) => p.key !== UNASSIGNED_KEY).length; // people with tasks, same as the «Хүмүүс» list
+    // The filter row (project chips, person menu) and the rows of «Албад» / «Системүүд» / «Хүмүүс» are links; the band
+    // names what is chosen.
+    const named = unassignedLast(progress.byAssignee).filter((p) => p.key !== UNASSIGNED_KEY); // people with tasks, as in «Хүмүүс»
     const one = assignee ? progress.byAssignee.find((p) => p.key === assignee) : undefined;
-    const subtitle = project
-      ? `Шүүлтүүр: ${project.name}`
-      : person
-        ? "Бүх төсөл"
-        : `UFE-ийн бүх төсөл · ${projects.length} алба · ${named} хүн`;
+    const chosen = [
+      project?.name,
+      person?.name,
+      chosenSystem && (system === NO_SYSTEM_KEY ? chosenSystem.name : `Систем: ${chosenSystem.name}`),
+    ].filter(Boolean);
+    const subtitle = chosen.length > 0 ? `Шүүлтүүр: ${chosen.join(" · ")}` : `UFE-ийн бүх төсөл · ${projects.length} алба · ${named.length} хүн`;
     return (
       <TvShell>
         <TvTopBar
-          title={person ? `Ажлын явц · ${person.name}` : undefined}
           updatedAt={updatedAt}
           subtitle={subtitle}
-          clearHref={project || person ? "/tasks" : undefined}
-          listHref={filterHref({ project: projectId, assignee, tv: "0" })}
+          clearHref={system ? "/tasks" : undefined}
+          listHref={filterHref({ project: projectId, assignee, system, tv: "0" })}
         />
-        <div className="mt-[2.78em] flex min-h-0 flex-1 flex-col">
+        <TvFilterBar
+          projects={projects.map(({ id, name }) => ({ id, name }))}
+          people={options}
+          stack={named.slice(0, 3)}
+          project={projectId}
+          assignee={assignee}
+          system={system}
+        />
+        <div className="mt-[1.62em] flex min-h-0 flex-1 flex-col">
           {empty ? (
             <TvMessage title="Ажил алга">{emptyText}</TvMessage>
           ) : one ? (
             <TvPersonTasks person={one} all={all} parentOf={parentOf} columnsByProject={columnsByProject} />
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-[480fr_560fr_720fr] gap-[1.39em] [&>*]:min-w-0">
+            <div className="grid min-h-0 flex-1 grid-cols-[520fr_580fr_660fr] gap-[1.39em] [&>*]:min-w-0">
               <div className="flex min-h-0 flex-col gap-[1.39em]">
                 <TvHero summary={progress.summary} />
                 <TvLate tasks={late} />
               </div>
-              <TvLanes rows={progress.byProject} />
-              <TvPeople people={progress.byAssignee} project={projectId} />
+              <TvLanes projects={progress.byProject} systems={progress.bySystem} project={projectId} system={system} />
+              <TvPeople people={progress.byAssignee} project={projectId} system={system} />
             </div>
           )}
         </div>
@@ -125,6 +147,8 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
         assignees={options}
         project={projectId}
         assignee={assignee}
+        system={system}
+        systemName={chosenSystem?.name}
         desktop
       />
       {empty ? (
@@ -134,7 +158,12 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
           <TaskSummary summary={progress.summary} />
           <div className="grid items-start gap-4 lg:grid-cols-2">
             <ProjectProgress rows={progress.byProject} />
-            <PeopleSummary people={progress.byAssignee} project={projectId} />
+            <ProjectProgress
+              title="Системүүд"
+              keepOrder
+              rows={progress.bySystem.map((s) => ({ ...s, id: s.key, href: filterHref({ project: projectId, system: s.key, tv: "0" }) }))}
+            />
+            <PeopleSummary people={progress.byAssignee} project={projectId} system={system} />
           </div>
           <LateList tasks={late} />
           <AssigneeCards people={progress.byAssignee} now={now} all={all} parentOf={parentOf} columnsByProject={columnsByProject} />

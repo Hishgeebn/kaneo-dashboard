@@ -3,6 +3,7 @@ import type { TaskItem } from "@/lib/tasks-progress";
 /**
  * «Хамгийн их хоцорсон»: the most late open tasks (most days first): title over «Хэн · Алба», days on the right. Two
  * lines because the card is narrow: on one line the title would keep only ~9 letters. The days column is reserved.
+ * Each row is 1/6 of the card (the page passes 6 tasks), so 2 late tasks do not stretch over the whole card.
  */
 export function TvLate({ tasks }: { tasks: TaskItem[] }) {
   return (
@@ -15,7 +16,7 @@ export function TvLate({ tasks }: { tasks: TaskItem[] }) {
       ) : (
         <ul className="flex min-h-0 flex-1 flex-col">
           {tasks.map((t) => (
-            <li key={t.id} className="flex min-h-0 flex-1 items-center gap-[0.81em] border-b border-divider px-[1.39em] last:border-b-0">
+            <li key={t.id} className="flex h-1/6 min-h-0 shrink-0 items-center gap-[0.81em] border-b border-divider px-[1.39em] last:border-b-0">
               <div className="min-w-0 flex-1 leading-[1.2]">
                 <p title={t.title} className="truncate text-[1.39em] font-semibold">
                   {t.title}

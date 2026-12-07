@@ -9,19 +9,25 @@ const SELECT = "w-full min-w-0 cursor-pointer truncate bg-transparent text-[15px
 
 /**
  * Project and person filters: a plain GET form, so the choice goes into the URL as ?project=…&assignee=… (the link
- * can be shared). Choosing an option applies it at once; without JavaScript the «Шүүх» button does.
+ * can be shared). Choosing an option applies it at once; without JavaScript the «Шүүх» button does. A chosen system
+ * (`?system=`, set from the «Системүүд» card) is kept as a hidden field and named above the clear link.
  */
 export function TaskFilters({
   projects,
   assignees,
   project,
   assignee,
+  system = "",
+  systemName,
   desktop = false,
 }: {
   projects: Option[];
   assignees: Option[];
   project: string;
   assignee: string;
+  /** The chosen `?system=` value ("" = all) and its label. */
+  system?: string;
+  systemName?: string;
   /** Keep the list view (?tv=0) when the filter is applied or cleared. */
   desktop?: boolean;
 }) {
@@ -29,6 +35,7 @@ export function TaskFilters({
   return (
     <form method="get" action="/tasks" className="flex flex-col gap-2">
       {desktop && <input type="hidden" name="tv" value="0" />}
+      {system && <input type="hidden" name="system" value={system} />}
       <div className="grid grid-cols-2 gap-2">
         <label className={BOX}>
           <span className="text-[0.875rem] font-semibold text-ink-muted">Төсөл</span>
@@ -58,7 +65,12 @@ export function TaskFilters({
           Шүүх
         </button>
       </noscript>
-      {(project || assignee) && (
+      {systemName && (
+        <p className="text-sm text-ink-muted">
+          Систем: <b className="text-ink">{systemName}</b>
+        </p>
+      )}
+      {(project || assignee || system) && (
         <Link href={desktop ? "/tasks?tv=0" : "/tasks"} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-brand underline-offset-4 hover:underline">
           Шүүлтүүр цэвэрлэх
         </Link>

@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   assigneeOptions,
+  bySystem,
+  NO_SYSTEM_KEY,
+  NO_SYSTEM_LABEL,
+  systemOptions,
   filterHref,
   buildTaskProgress,
   canMoveTask,
@@ -425,4 +429,72 @@ test("rejects a head with no rows: an empty list has no sections", () => {
   const done = toTaskItems(family(), members, NOW).filter((t) => t.done);
   const items = withSections(done.map((task) => ({ task, depth: 0 })));
   assert.deepEqual(items.filter((i) => "head" in i).map((i) => i.head), ["done"]);
+});
+
+// «Системүүд»: each Kaneo label is one of UFE's systems.
+const labelled = () => [
+  {
+    id: "pS", name: "ИТСБ", columns: cols("done"),
+    tasks: [
+      task("s1", "done", "u-bat", null, { labels: ["Mobile App"] }),
+      task("s2", "to-do", "u-bat", PAST, { labels: ["Mobile App", "Infosys"] }), // two labels, late
+      task("s3", "to-do", "u-sara", FUTURE, { labels: ["Infosys"] }),
+      task("s4", "to-do", null), // no label
+      task("s5", "done", "u-sara", null, { labels: [] }),
+    ],
+  },
+];
+
+test("bySystem counts a task under each of its labels and puts Системгүй last", () => {
+  const rows = buildTaskProgress(labelled(), members, NOW).bySystem;
+  assert.deepEqual(rows.map((r) => r.name), ["Infosys", "Mobile App", NO_SYSTEM_LABEL]); // equal late: more open first
+  const app = rows.find((r) => r.key === "Mobile App");
+  assert.deepEqual([app.total, app.done, app.open, app.percent, app.overdue], [2, 1, 1, 50, 1]);
+  const infosys = rows.find((r) => r.key === "Infosys");
+  assert.deepEqual([infosys.total, infosys.done, infosys.open, infosys.overdue], [2, 0, 2, 1]);
+  const none = rows.at(-1);
+  assert.deepEqual([none.key, none.total, none.done], [NO_SYSTEM_KEY, 2, 1]);
+  // «Системгүй» stays last even when it has the most late work
+  const late = bySystem([{ labels: [], done: false, overdue: true }, { labels: ["A"], done: true, overdue: false }]);
+  assert.deepEqual(late.map((r) => r.key), ["A", NO_SYSTEM_KEY]);
+});
+
+test("rejects counting a two-label task once in the summary", () => {
+  const p = buildTaskProgress(labelled(), members, NOW);
+  assert.equal(p.summary.total, 5); // the task count…
+  assert.equal(p.bySystem.reduce((n, r) => n + r.total, 0), 6); // …not the label sum (s2 is in two rows)
+  assert.equal(p.summary.overdue, 1);
+});
+
+test("system filter keeps only that label's tasks", () => {
+  const app = buildTaskProgress(labelled(), members, NOW, { system: "Mobile App" });
+  assert.equal(app.summary.total, 2);
+  assert.deepEqual(app.byAssignee.flatMap((p) => [...p.openTasks, ...p.doneTasks]).map((t) => t.id).sort(), ["s1", "s2"]);
+  const none = buildTaskProgress(labelled(), members, NOW, { system: NO_SYSTEM_KEY });
+  assert.deepEqual([none.summary.total, none.bySystem.map((r) => r.key)], [2, [NO_SYSTEM_KEY]]);
+  // with a person too: both apply
+  assert.equal(buildTaskProgress(labelled(), members, NOW, { system: "Infosys", assignee: "u-sara" }).summary.total, 1);
+});
+
+test("rejects an unknown system (= Бүгд)", () => {
+  const all = buildTaskProgress(labelled(), members, NOW).summary;
+  assert.deepEqual(buildTaskProgress(labelled(), members, NOW, { system: "Байхгүй систем" }).summary, all);
+  assert.deepEqual(buildTaskProgress(labelled(), members, NOW, { system: "mobile app" }).summary, all); // names are exact
+  const options = systemOptions(toTaskItems(labelled(), members, NOW)).map((o) => o.key);
+  assert.deepEqual(options, ["Infosys", "Mobile App", NO_SYSTEM_KEY]);
+  // no unlabelled task → no «Системгүй» choice, so ?system=none is ignored too
+  const onlyLabelled = [{ ...labelled()[0], tasks: labelled()[0].tasks.slice(0, 3) }];
+  assert.deepEqual(buildTaskProgress(onlyLabelled, members, NOW, { system: NO_SYSTEM_KEY }).summary.total, 3);
+});
+
+test("filterHref encodes a label name with spaces", () => {
+  assert.equal(filterHref({ system: "AI development" }), "/tasks?system=AI%20development");
+  assert.equal(filterHref({ project: "p1", system: "Mobile App", tv: "0" }), "/tasks?project=p1&system=Mobile%20App&tv=0");
+  assert.equal(filterHref({ system: "R&D #1" }), "/tasks?system=R%26D%20%231");
+});
+
+test("rejects empty system param", () => {
+  assert.equal(filterHref({ system: "" }), "/tasks");
+  assert.equal(filterHref({ project: "p1", system: "" }), "/tasks?project=p1");
+  assert.equal(buildTaskProgress(labelled(), members, NOW, { system: "" }).summary.total, 5);
 });

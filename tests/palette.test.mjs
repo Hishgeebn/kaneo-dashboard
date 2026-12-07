@@ -87,7 +87,7 @@ const TV_FILES = [
   ...["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown", "FlowChart", "RefreshButton", "LiveStatus", "UfeBand", "Segmented", "Card"].map(
     (n) => `src/components/${n}.tsx`,
   ),
-  ...["Avatar", "Rotator", "StackBar", "TvHero", "TvLanes", "TvLate", "TvPeople", "TvPersonTasks", "TvShell", "TvTopBar"].map(
+  ...["Avatar", "PersonMenu", "Rotator", "StackBar", "TvFilterBar", "TvHero", "TvLanes", "TvLate", "TvPeople", "TvPersonTasks", "TvShell", "TvTopBar"].map(
     (n) => `src/components/tv/${n}.tsx`,
   ),
   "src/app/error.tsx",

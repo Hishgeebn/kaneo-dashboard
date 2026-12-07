@@ -58,13 +58,13 @@ export function TvPersonTasks({
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[24.36em_minmax(0,1fr)] gap-[1.39em]">
-      <PersonCard person={person} />
+      <PersonCard person={person} offices={[...new Set([...person.openTasks, ...person.doneTasks].map((t) => t.projectName))]} />
       <Rotator pages={pages} />
     </div>
   );
 }
 
-function PersonCard({ person }: { person: AssigneeProgress }) {
+function PersonCard({ person, offices }: { person: AssigneeProgress; offices: string[] }) {
   const counts = [
     { label: "Хоцорсон", n: person.overdue, text: "text-late" },
     { label: "Хийгдэж буй", n: onTrackOf(person), text: "text-open" },
@@ -75,14 +75,20 @@ function PersonCard({ person }: { person: AssigneeProgress }) {
       <Corner />
       <div className="flex min-w-0 items-center gap-[1.04em]">
         <Avatar personKey={person.key} name={person.name} size="lg" />
-        <h2 title={person.name} className="min-w-0 truncate font-heading text-[1.74em] font-bold leading-tight">
-          {person.name}
-        </h2>
+        <div className="min-w-0">
+          <h2 title={person.name} className="truncate font-heading text-[1.74em] font-bold leading-tight">
+            {person.name}
+          </h2>
+          <p title={offices.join(" · ")} className="truncate text-[1.28em] text-ink-muted">
+            {offices.join(" · ")}
+          </p>
+        </div>
       </div>
-      <p className="flex flex-col gap-[0.4em]">
+      <p className="flex items-end gap-[0.7em]">
         <span className="font-heading text-[5.57em] font-extrabold leading-[0.85] tracking-[-0.03em]">{person.percent}%</span>
-        <span className="text-[1.39em]">
-          <b className="text-done">дууссан</b> · {person.total} ажлаас
+        <span className="flex flex-col pb-[0.1em] text-[1.39em] leading-tight">
+          <b className="text-done">дууссан</b>
+          <span>{person.total} ажлаас</span>
         </span>
       </p>
       <StackBar done={person.done} onTrack={onTrackOf(person)} late={person.overdue} label={person.name} className="h-[1.16em] gap-[0.17em]" />
@@ -143,7 +149,7 @@ function TaskRow({
             title={`${subtasks.done}/${subtasks.total} дэд ажил дууссан`}
             className="shrink-0 whitespace-nowrap rounded-full bg-track px-[0.55em] py-[0.18em] text-[1.28em] font-semibold"
           >
-            {subtasks.done}/{subtasks.total}
+            {subtasks.done}/{subtasks.total} дууссан
           </span>
         )}
       </span>

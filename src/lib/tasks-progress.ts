@@ -10,6 +10,9 @@ export const UNASSIGNED_LABEL = "Хариуцагчгүй";
 export const UNKNOWN_ASSIGNEE_LABEL = "Тодорхойгүй хариуцагч";
 /** The `?assignee=` value for tasks nobody is assigned to. */
 export const UNASSIGNED_KEY = "none";
+/** «Системүүд»: the row (and `?system=` value) for tasks without any Kaneo label. */
+export const NO_SYSTEM_KEY = "none";
+export const NO_SYSTEM_LABEL = "Системгүй";
 
 /** An open task due within this many hours (and not yet late) needs attention: shown amber. */
 export const DUE_SOON_HOURS = 72;
@@ -28,6 +31,8 @@ export type ProgressTask = {
   assigneeName?: string | null;
   /** ISO date-time, if the task has a due date. */
   dueDate: string | null;
+  /** Names of the task's Kaneo labels; each label is one of UFE's systems («Mobile App», «Infosys»…). */
+  labels?: string[];
 };
 
 export type ProgressProject = {
@@ -44,6 +49,8 @@ export type TaskFilter = {
   projectId?: string | null;
   /** Only this person (user id) or `UNASSIGNED_KEY` for tasks without an assignee. */
   assignee?: string | null;
+  /** Only tasks with this label name, or `NO_SYSTEM_KEY` for tasks without labels. An unknown value is ignored. */
+  system?: string | null;
 };
 
 export type TaskItem = {
@@ -64,6 +71,8 @@ export type TaskItem = {
   dueDate: Date | null;
   assigneeKey: string;
   assigneeName: string;
+  /** Label names (systems); empty = «Системгүй». */
+  labels: string[];
 };
 
 export type Totals = {
@@ -77,6 +86,9 @@ export type Totals = {
 
 export type ProjectProgress = Totals & { id: string; name: string };
 
+/** One system (Kaneo label) row; `key` is the label name or NO_SYSTEM_KEY. */
+export type SystemProgress = Totals & { key: string; name: string };
+
 export type AssigneeProgress = Totals & {
   key: string;
   name: string;
@@ -88,6 +100,7 @@ export type AssigneeProgress = Totals & {
 export type TaskProgress = {
   summary: Totals;
   byProject: ProjectProgress[];
+  bySystem: SystemProgress[];
   byAssignee: AssigneeProgress[];
 };
 
@@ -158,6 +171,7 @@ export function toTaskItems(projects: ProgressProject[], members: ProgressMember
         dueDate,
         assigneeKey: person.key,
         assigneeName: person.name,
+        labels: [...new Set(task.labels ?? [])],
       });
     }
   }
@@ -241,10 +255,13 @@ export function buildTaskProgress(
   now: Date,
   filter: TaskFilter = {},
 ): TaskProgress {
-  const items = toTaskItems(projects, members, now).filter(
+  const all = toTaskItems(projects, members, now);
+  const system = systemOptions(all).some((s) => s.key === filter.system) ? filter.system : null;
+  const items = all.filter(
     (t) =>
       (!filter.projectId || t.projectId === filter.projectId) &&
-      (!filter.assignee || t.assigneeKey === filter.assignee),
+      (!filter.assignee || t.assigneeKey === filter.assignee) &&
+      (!system || (system === NO_SYSTEM_KEY ? t.labels.length === 0 : t.labels.includes(system))),
   );
 
   const byProject = projects
@@ -264,7 +281,31 @@ export function buildTaskProgress(
     }))
     .sort((a, b) => b.open - a.open || b.total - a.total || a.name.localeCompare(b.name));
 
-  return { summary: totals(items), byProject, byAssignee };
+  return { summary: totals(items), byProject, bySystem: bySystem(items), byAssignee };
+}
+
+/**
+ * «Системүүд»: one row per Kaneo label name. A task with several labels counts in each of them (so the rows can add
+ * up to more than the task count; the summary never does); tasks without a label go to «Системгүй», always last.
+ * The most late first, then the most open work, then by name (like «Албад»).
+ */
+export function bySystem(items: readonly TaskItem[]): SystemProgress[] {
+  const groups = new Map<string, TaskItem[]>();
+  for (const t of items) for (const key of t.labels.length > 0 ? t.labels : [NO_SYSTEM_KEY]) groups.set(key, [...(groups.get(key) ?? []), t]);
+  const rows = [...groups].map(([key, list]) => ({ key, name: key === NO_SYSTEM_KEY ? NO_SYSTEM_LABEL : key, ...totals(list) }));
+  const named = rows
+    .filter((r) => r.key !== NO_SYSTEM_KEY)
+    .sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.name.localeCompare(b.name));
+  return [...named, ...rows.filter((r) => r.key === NO_SYSTEM_KEY)];
+}
+
+/** The values `?system=` may take: every label name in `items` (by name), then «Системгүй» if some task has none. */
+export function systemOptions(items: readonly TaskItem[]): { key: string; name: string }[] {
+  const names = [...new Set(items.flatMap((t) => t.labels))].sort((a, b) => a.localeCompare(b));
+  return [
+    ...names.map((name) => ({ key: name, name })),
+    ...(items.some((t) => t.labels.length === 0) ? [{ key: NO_SYSTEM_KEY, name: NO_SYSTEM_LABEL }] : []),
+  ];
 }
 
 /**
@@ -335,9 +376,9 @@ export function unassignedLast<T extends { key: string }>(people: readonly T[]):
   return [...people.filter((p) => p.key !== UNASSIGNED_KEY), ...people.filter((p) => p.key === UNASSIGNED_KEY)];
 }
 
-/** The `/tasks` link for a filter; empty values are left out, so «Бүгд» is just no parameter. */
-export function filterHref({ project, assignee, tv }: { project?: string; assignee?: string; tv?: string }): string {
-  const query = Object.entries({ project, assignee, tv })
+/** The `/tasks` link for a filter; empty values are left out, so «Бүгд» is just no parameter. Values are URL-encoded. */
+export function filterHref({ project, assignee, system, tv }: { project?: string; assignee?: string; system?: string; tv?: string }): string {
+  const query = Object.entries({ project, assignee, system, tv })
     .filter(([, v]) => v)
     .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`)
     .join("&");
