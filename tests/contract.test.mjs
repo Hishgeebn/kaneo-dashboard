@@ -14,6 +14,18 @@ test("the contract's response shape parses", () => {
   assert.equal(parsed.overdue.open[0].request_id, 42);
 });
 
+test("accepts an explicit AI resolution breakdown without treating auto decisions as AI", () => {
+  assert.equal(chatbotDashboardSchema.parse(fixture).decided_by.ai_resolved, undefined);
+  const decided_by = { ...fixture.decided_by, ai_resolved: 2 };
+  assert.equal(chatbotDashboardSchema.parse({ ...fixture, decided_by }).decided_by.ai_resolved, 2);
+});
+
+test("keeps staff decision reasons when the service supplies their aggregate", () => {
+  const staff_rejection_reasons = [{ label: "Баримт дутуу", count: 2 }];
+  const parsed = chatbotDashboardSchema.parse({ ...fixture, staff_rejection_reasons });
+  assert.deepEqual(parsed.staff_rejection_reasons, staff_rejection_reasons);
+});
+
 test("a changed shape is refused, not shown half-read", () => {
   assert.equal(chatbotDashboardSchema.safeParse({ ...fixture, totals: { arrived: 1 } }).success, false);
   assert.equal(chatbotDashboardSchema.safeParse({ ...fixture, daily: [{ date: "19/11", arrived: 0, resolved: 0, rejected: 0 }] }).success, false);

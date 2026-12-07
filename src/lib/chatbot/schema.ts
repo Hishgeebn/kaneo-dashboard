@@ -18,11 +18,16 @@ export const chatbotDashboardSchema = z.object({
     open: count,
     overdue_open: count,
     closed_late: count,
-  }),
+  }), // no arrived ≥ closed check: in 7d, decisions on older arrivals can exceed arrivals (sumCheck covers real mismatches)
   by_type: z.array(
-    z.object({ number: z.string(), title: z.string(), arrived: count, resolved: count, rejected: count, open: count }),
+    z.object({
+      number: z.string(), title: z.string(), arrived: count, resolved: count, rejected: count, open: count,
+      staff_rejected: count.optional(),
+    }),
   ),
   rejection_reasons: z.array(z.object({ code: z.string(), label: z.string(), count })),
+  // Optional, aggregated decision notes approved for display on the public dashboard.
+  staff_rejection_reasons: z.array(z.object({ label: z.string().trim(), count })).optional(),
   overdue: z.object({
     open: z.array(
       z.object({
@@ -37,9 +42,22 @@ export const chatbotDashboardSchema = z.object({
     by_office: z.array(z.object({ office: z.string(), open_overdue: count, closed_late: count })),
   }),
   decision_time: z.object({ avg_hours: z.number().nonnegative(), median_hours: z.number().nonnegative(), count }),
-  decided_by: z.object({ auto: count, person: count }),
+  decided_by: z.object({
+    auto: count,
+    person: count,
+    // Optional backend breakdown for DONE requests specifically, excluding rule refusals.
+    ai_resolved: count.optional(),
+    person_resolved: count.optional(),
+  }),
   daily: z.array(
-    z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), arrived: count, resolved: count, rejected: count }),
+    z.object({
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      arrived: count,
+      resolved: count,
+      rejected: count,
+      ai_resolved: count.optional(),
+      person_resolved: count.optional(),
+    }),
   ),
   today: z.object({ arrived: count, resolved: count, rejected: count, open: count }),
 });
