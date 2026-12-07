@@ -35,7 +35,7 @@ export function Breakdown({ data }: { data: Dashboard }) {
       </section>
 
       <section className="flex min-h-0 min-w-0 flex-col gap-[0.8em] overflow-hidden border border-hairline bg-raised px-[1.39em] py-[1.16em]">
-        <h2 className="font-heading text-[1.39em] font-bold">Татгалзсан шалтгаан</h2>
+        <h2 className="font-heading text-[1.39em] font-bold">Дүрмээр татгалзсан шалтгаан</h2>
         {reasons.length === 0 ? (
           <Empty />
         ) : (

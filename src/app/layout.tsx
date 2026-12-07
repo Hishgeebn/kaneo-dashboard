@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import "./globals.css";
+// Not "globals.css": a server whose stale globals.css kept the old dark theme must not be able to pick it up again.
+import "./dashboard.css";
 
 // Montserrat (text) and Geologica (headings, big numbers), variable 100–900, SIL OFL (src/fonts/OFL.txt). Each is
 // three Google Fonts subsets under one family name, split by unicode-range like Google serves them, so a page

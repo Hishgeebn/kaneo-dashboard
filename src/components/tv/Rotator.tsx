@@ -11,7 +11,7 @@ import { useRotation } from "./useRotation";
  * more than one page it switches every ROTATE_SECONDS (src/lib/timing.ts) and shows «▬ ▬ 1/2»; with one page there
  * is no indicator. Without a `title` there is no head and the marks float in the bottom-right corner. It holds the
  * page while focus is inside (e.g. the status select). Motion: bars grow once on first load (`data-grow`, dropped
- * after 1.5 s), pages crossfade; both off for reduced motion (globals.css). Pages are rendered on the server.
+ * after 1.5 s), pages crossfade; both off for reduced motion (dashboard.css). Pages are rendered on the server.
  */
 export function Rotator({
   title,

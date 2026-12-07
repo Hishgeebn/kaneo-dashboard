@@ -62,9 +62,21 @@ test("rejects yesterday's card", () => {
 
 test("tiles: approved + rejected equals the decided total shown in «Хэн шийдсэн бэ?»", () => {
   const t = homeTiles(FEED);
-  assert.deepEqual(t, { arrived: 96, approved: 9, rejected: 59, staffRejected: 8, ruleRejected: 51, cancelled: 7 });
-  assert.equal(t.approved + t.rejected, decidedShare(FEED.decided_by).total); // 68 шийдвэр
+  assert.deepEqual(t, { arrived: 45, approved: 9, rejected: 8, staffRejected: 8, ruleRejected: 51, cancelled: 7, ai: 7, person: 10 });
+  assert.equal(t.approved + t.rejected, decidedShare({ auto: t.ai, person: t.person }).total); // 17 шийдвэр
   assert.equal(sumCheck(FEED), null);
+});
+
+test("Ирсэн leaves out rule refusals and adds up: approved + rejected + cancelled + open", () => {
+  const t = homeTiles(FEED); // 96 arrived, 51 refused by a rule at once
+  assert.equal(t.arrived, FEED.totals.arrived - 51);
+  assert.equal(t.approved + t.rejected + t.cancelled + FEED.totals.open, t.arrived); // 9 + 8 + 7 + 21 = 45
+});
+
+test("rejects leaving out rule refusals when they do not add up (counts as sent)", () => {
+  const bad = homeTiles(feed({ rejection_reasons: [{ code: "staff", label: "Ажилтан", count: 60 }] }));
+  assert.equal(bad.arrived, 96); // unreliable split: nothing is subtracted
+  assert.equal(bad.rejected, 59);
 });
 
 test("rejects a feed where decided_by does not add up to resolved + rejected", () => {

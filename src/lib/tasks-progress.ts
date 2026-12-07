@@ -344,7 +344,7 @@ export function filterHref({ project, assignee, tv }: { project?: string; assign
   return query ? `/tasks?${query}` : "/tasks";
 }
 
-/** Number of identity tones (`--color-tone-1…6` in globals.css). */
+/** Number of identity tones (`--color-tone-1…6` in dashboard.css). */
 export const TONE_COUNT = 6;
 
 /** A person's avatar tone, 1…TONE_COUNT, always the same for the same key; null for «Хариуцагчгүй». */

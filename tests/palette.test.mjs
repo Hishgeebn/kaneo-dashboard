@@ -1,5 +1,5 @@
 // Run with `npm test`. Both TV boards follow the design mock and are read from 2–4 m, so every text colour token in
-// globals.css must reach WCAG AA (4.5:1) on the white cards (raised) and on the page (surface); white and the muted
+// dashboard.css must reach WCAG AA (4.5:1) on the white cards (raised) and on the page (surface); white and the muted
 // tones must reach it on the navy band and the UFE-blue panel, and the neon accent only ever sits on navy, brand or
 // ink. Home/TV components must not paint text in the old dark-theme way (`text-surface` on a filled chip), and the
 // navy band bleeds to the screen edge with a slanted bottom edge.
@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const css = read("src/app/globals.css");
+const css = read("src/app/dashboard.css");
 
-/** A colour token's hex from globals.css, or null when missing. */
+/** A colour token's hex from dashboard.css, or null when missing. */
 function token(source, name) {
   const m = source.match(new RegExp(`--color-${name}:\\s*(#[0-9a-fA-F]{6})\\b`));
   return m ? m[1] : null;
@@ -123,4 +123,13 @@ test("the navy band bleeds to the screen edge with a slanted bottom on both boar
 test("rejects a band boxed inside the content gaps", () => {
   assert.equal(bleeds('<header className="rounded-[0.9em] bg-navy px-[1.6em]">'), false);
   assert.equal(bleeds('<div className="absolute inset-x-0 top-0 bg-navy" />'), false); // no slanted edge
+});
+
+test("the layout loads the theme from dashboard.css (white page, Montserrat)", () => {
+  assert.match(read("src/app/layout.tsx"), /import "\.\/dashboard\.css"/);
+  assert.match(read("src/app/dashboard.css"), /--color-surface:\s*#f4f5f8/);
+});
+
+test("rejects loading a globals.css again (a stale one on the server kept the old dark theme)", () => {
+  assert.doesNotMatch(read("src/app/layout.tsx"), /import "\.\/globals\.css"/);
 });

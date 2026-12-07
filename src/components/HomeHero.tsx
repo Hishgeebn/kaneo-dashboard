@@ -3,12 +3,11 @@ import { PERIODS, type Dashboard, type PeriodKey } from "@/lib/dashboard";
 import { Corner } from "./Card";
 
 /**
- * The period's four numbers as cards: label, number, and a one-line caption under it. All four count the same
- * requests: Зөвшөөрсөн + Татгалзсан = the decisions in «Хэн шийдсэн бэ?»; Татгалзсан splits into rule refusals
- * (Azaa AI, at once) and staff ones. Columns are as wide as their caption needs (`auto`).
+ * The period's four numbers as cards: label, number, and a one-line caption under it. All four count the requests
+ * that reached the office (rule refusals are left out, see homeTiles): Зөвшөөрсөн + Татгалзсан = the decisions in
+ * «Хэн шийдсэн бэ?». Columns are as wide as their caption needs (`auto`).
  */
 export function HomeHero({ kpi, period }: { kpi: Dashboard["kpi"]; period: PeriodKey }) {
-  const split = kpi.ruleRejected !== null && kpi.ruleRejected >= 0 ? `дүрмээр ${kpi.ruleRejected} · ажилтан ${kpi.staffRejected}` : undefined;
   return (
     <section aria-label="Үндсэн тоо" className="grid shrink-0 grid-cols-[repeat(4,minmax(0,auto))] gap-[0.93em]">
       <Tile label="Ирсэн" caption={`сүүлийн ${PERIODS[period].label}`} corner>
@@ -17,7 +16,7 @@ export function HomeHero({ kpi, period }: { kpi: Dashboard["kpi"]; period: Perio
       <Tile label="Зөвшөөрсөн" tone="text-done">
         {kpi.approved}
       </Tile>
-      <Tile label="Татгалзсан" tone="text-late" caption={split}>
+      <Tile label="Татгалзсан" tone="text-late" caption="ажилтан шийдсэн">
         {kpi.rejected}
       </Tile>
       <Tile label="Цуцалсан" tone="text-ink-muted">

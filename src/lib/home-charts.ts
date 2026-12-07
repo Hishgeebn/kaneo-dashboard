@@ -50,15 +50,22 @@ export function todayOf(cards: StudentRequest[], now: Date) {
 export const STAFF_REJECTION_CODES = ["staff", "parent", "consent_lapsed"];
 
 /**
- * The home tiles, all from the chatbot API so they share one population: requests that got their final state in the
- * period. approved + rejected = every decision («Хэн шийдсэн бэ?»); rejected splits into rule refusals and staff ones.
+ * The home tiles, all from the chatbot API: requests that reached the office in the period. Rule refusals (Azaa turned
+ * them down at once, no Kaneo card) are left out and counted on their own (`ruleRejected`). approved + rejected = the
+ * decisions in «Хэн шийдсэн бэ?» (ai + person); arrived = approved + rejected + cancelled + open for 1m/6m.
  */
 export function homeTiles(bot: ChatbotDashboard) {
   const { arrived, resolved, rejected, cancelled } = bot.totals;
   const staffRejected = bot.rejection_reasons
     .filter((r) => STAFF_REJECTION_CODES.includes(r.code))
     .reduce((n, r) => n + r.count, 0);
-  return { arrived, approved: resolved, rejected, staffRejected, ruleRejected: rejected - staffRejected, cancelled };
+  const ruleRejected = rejected - staffRejected;
+  const { auto, person } = bot.decided_by;
+  // Rule refusals never reach the office (no Kaneo card), so they are left out of every tile and of the AI/staff split.
+  if (ruleRejected < 0 || ruleRejected > auto) {
+    return { arrived, approved: resolved, rejected, staffRejected, ruleRejected, cancelled, ai: auto, person };
+  }
+  return { arrived: arrived - ruleRejected, approved: resolved, rejected: staffRejected, staffRejected, ruleRejected, cancelled, ai: auto - ruleRejected, person };
 }
 
 /** Text naming the first chatbot count that does not add up with the others; null when they all agree. */

@@ -3,7 +3,7 @@ import { tz } from "@date-fns/tz";
 import { format, isAfter, startOfDay, subDays } from "date-fns";
 import { connection } from "next/server";
 import { getChatbotDashboard } from "@/lib/chatbot/client";
-import { flowSeries, homeTiles, sumCheck, todayOf } from "@/lib/home-charts";
+import { flowSeries, homeTiles, STAFF_REJECTION_CODES, sumCheck, todayOf } from "@/lib/home-charts";
 import { getStudentRequests } from "@/lib/kaneo/requests";
 import { openBoard } from "@/lib/open-requests";
 
@@ -35,6 +35,7 @@ export async function getDashboard(period: PeriodKey) {
 
   const from = startOfDay(subDays(now, PERIODS[period].days - 1), ub);
   const requests = cards.filter((r) => !isAfter(from, r.createdAt));
+  const tiles = bot ? homeTiles(bot) : null;
 
   return {
     period,
@@ -49,14 +50,12 @@ export async function getDashboard(period: PeriodKey) {
       chatbotMismatch: bot ? sumCheck(bot) : null,
     },
     today: bot ? bot.today : todayOf(kaneo, now),
-    /** Final decisions in the period: Azaa AI (auto) vs a person; null without the chatbot API. */
-    decided: bot ? bot.decided_by : null,
+    /** Final decisions on requests that reached the office: Azaa AI vs a person, plus the rule refusals left out; null without the API. */
+    decided: tiles && { auto: tiles.ai, person: tiles.person, ruleRejected: tiles.ruleRejected },
     /** Arrived vs decided per day (per week for 6m); null without the chatbot API. */
     flow: bot ? flowSeries(bot.daily, period) : null,
     /** The four tiles; without the API the cards give arrived / approved (done) / rejected, and no split or cancelled. */
-    kpi: bot
-      ? homeTiles(bot)
-      : {
+    kpi: tiles ?? {
           arrived: requests.length,
           approved: requests.filter((r) => r.outcome === "resolved").length,
           rejected: requests.filter((r) => r.outcome === "rejected").length,
@@ -71,7 +70,8 @@ export async function getDashboard(period: PeriodKey) {
     // Counts per reason; one request can have several, so they may add up to more than `rejected`.
     rejectReasons: rank([
       ...requests.flatMap((r) => r.rejectReasons.map((label) => ({ label, value: 1 }))),
-      ...(bot?.rejection_reasons ?? []).map((r) => ({ label: r.label, value: r.count })),
+      // Only the rule refusals' reasons: staff rejections are the «Татгалзсан» tile, rule ones are left out of it.
+      ...(bot?.rejection_reasons ?? []).filter((r) => !STAFF_REJECTION_CODES.includes(r.code)).map((r) => ({ label: r.label, value: r.count })),
     ]),
     /** The current backlog, whatever the period (see open-requests.ts). */
     open: openBoard(cards, bot, now, botCards, testOpenCards),
