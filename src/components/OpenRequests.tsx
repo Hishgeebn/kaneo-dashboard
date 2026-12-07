@@ -1,8 +1,8 @@
 import clsx from "clsx";
 import type { OpenBoard } from "@/lib/dashboard";
-import type { OpenRow } from "@/lib/open-requests";
+import { unlistedText, type OpenRow } from "@/lib/open-requests";
 import { AutoScroll } from "./AutoScroll";
-import { Card } from "./Card";
+import { Corner } from "./Card";
 
 /**
  * Requests that are not done yet: the goal of the home page is to see what is NOT resolved, big.
@@ -10,76 +10,88 @@ import { Card } from "./Card";
  */
 export function OpenRequests({ board }: { board: OpenBoard }) {
   const { total, overdue, rows, unlisted } = board;
+  const note = unlistedText(unlisted);
 
   return (
-    <Card className="px-[1.2em] py-[0.9em]">
-      <div className="flex items-center gap-[3em] border-b border-slate-100 pb-[0.5em]">
-        <Stat as="h2" label="Шийдвэрлээгүй хүсэлт" value={total} className="text-slate-800" />
-        <Stat as="p" label="Хугацаа хэтэрсэн" value={overdue} className={overdue > 0 ? "text-amber-500" : "text-slate-400"} />
+    <section className="relative flex min-h-0 flex-1 flex-col border border-hairline bg-raised">
+      <Corner />
+      <div className="flex h-[4.41em] shrink-0 items-center justify-between gap-[1em] border-b border-hairline px-[1.62em]">
+        <Stat as="h2" label="Шийдвэрлээгүй" value={total} />
+        {overdue > 0 ? (
+          <p className="mr-[1.1em] flex shrink-0 items-center gap-[0.45em] rounded-full bg-late-soft px-[0.73em] py-[0.36em] text-[1.28em] font-bold text-late">
+            <span aria-hidden className="size-[0.55em] rounded-full bg-late" />
+            {overdue} хугацаа хэтэрсэн
+          </p>
+        ) : (
+          total > 0 && <p className="mr-[1.1em] text-[1.28em] font-semibold text-done">Хугацаа хэтэрсэн алга</p>
+        )}
       </div>
 
       {total === 0 ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.4em] text-[2em] text-slate-500">
-          <svg className="size-[2em] text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[0.4em] text-[1.8em] font-semibold text-ink-muted">
+          <svg className="size-[2em] text-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
             <path d="M22 4 12 14.01l-3-3" />
           </svg>
           <p>Шийдвэрлээгүй хүсэлт алга</p>
         </div>
+      ) : rows.length === 0 ? (
+        <p className="flex min-h-0 flex-1 items-center justify-center text-[1.6em] text-ink-muted">Жагсаалтад харуулах хүсэлт алга</p>
       ) : (
-        <>
-          {rows.length === 0 && <p className="py-[1em] text-center text-[2em] text-slate-500">Хугацаа хэтэрсэн хүсэлт алга</p>}
-          {rows.length > 0 && (
-            <AutoScroll>
-              {rows.map((r) => (
-                <Row key={r.key} r={r} />
-              ))}
-            </AutoScroll>
-          )}
-          {unlisted > 0 && <p className="pt-[0.4em] text-[1.1em] text-slate-500">Чатботын {unlisted} хүсэлт хугацаандаа явж байна</p>}
-        </>
+        <AutoScroll>
+          {rows.map((r) => (
+            <Row key={r.key} r={r} />
+          ))}
+        </AutoScroll>
       )}
-    </Card>
+      {total > 0 && note && <p className="shrink-0 truncate border-t border-hairline px-[1.4em] py-[0.35em] text-[1.16em] text-ink-muted">{note}</p>}
+    </section>
   );
 }
 
-/** The meaning comes first and big, then the number. */
-function Stat({ label, value, className, as: Label }: { label: string; value: number; className: string; as: "h2" | "p" }) {
+/** The meaning comes first, then the number. */
+function Stat({ label, value, as: Label }: { label: string; value: number; as: "h2" | "p" }) {
   return (
-    <div className="flex items-center gap-[0.5em]">
-      <Label className="w-min text-balance text-[2.2em] font-semibold leading-[1.1] text-slate-700">{label}</Label>
-      <span className={clsx("text-[5.5em] font-bold leading-none tabular-nums", className)}>{value}</span>
+    <div className="flex min-w-0 items-baseline gap-[0.93em]">
+      <Label className="truncate font-heading text-[1.39em] font-bold">{label}</Label>
+      <span className="font-heading text-[1.74em] font-extrabold leading-none text-open tabular-nums">{value}</span>
+      {/* the backlog right now, whatever period the tiles above count */}
+      <span className="text-[1.28em] text-ink-muted">одоо</span>
     </div>
   );
 }
 
+/** Status colour, always with the words: late red, due within 72 h amber, otherwise blue; no due date grey. */
+function tone(r: OpenRow) {
+  if (r.overdue) return { text: "text-late", dot: "bg-late" };
+  if (r.soon) return { text: "text-amber", dot: "bg-amber" };
+  if (r.due) return { text: "text-open", dot: "bg-open" };
+  return { text: "text-ink-muted", dot: "bg-arrived" };
+}
+
 function Row({ r }: { r: OpenRow }) {
-  const owner = r.assignee ? `Хариуцагч: ${r.assignee}` : r.office ? `Алба: ${r.office}` : "Хариуцагчгүй";
-  const type = r.number !== null ? `#${r.number} ${r.type}` : r.type;
+  const owner = r.assignee ?? r.office ?? "Хариуцагчгүй";
+  const sub = r.number === null ? owner : `${owner} · ${r.status}`;
+  const t = tone(r);
   return (
-    <li
-      className={clsx(
-        "grid h-[4em] grid-cols-[1fr_10em_13em] items-center gap-x-[1em] border-b border-l-[0.3em] border-b-slate-100 pl-[0.6em]",
-        r.overdue ? "border-l-amber-400" : "border-l-transparent",
-      )}
-    >
-      <div className="min-w-0">
-        <p className="min-w-0 truncate text-[1.45em] font-semibold leading-tight text-slate-800" title={type}>
-          {r.number !== null && <span className="text-slate-400">#{r.number} </span>}
+    <li className="flex h-[4.87em] items-center gap-[1.28em] border-b border-divider px-[1.62em]">
+      <span className="w-[4.2em] shrink-0 truncate bg-subtle py-[0.4em] text-center font-heading text-[1.16em] font-bold">
+        {r.number === null ? "Чатбот" : `#${r.number}`}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p title={r.type} className="truncate text-[1.39em] font-bold leading-tight">
           {r.type}
         </p>
-        <p className="min-w-0 truncate text-[1.1em] text-slate-500" title={owner}>
-          {owner}
+        <p title={sub} className="mt-[0.18em] truncate text-[1.28em] leading-tight text-ink-muted">
+          {sub}
         </p>
       </div>
-      <span className="max-w-full justify-self-start truncate rounded-full bg-blue-50 px-[0.7em] py-[0.15em] text-[1.1em] font-medium text-[#0B63F6]" title={r.status}>
-        {r.status}
-      </span>
-      <div className="min-w-0 text-right">
-        <p className={clsx("truncate text-[1.35em] font-bold leading-tight", r.overdue ? "text-amber-500" : "text-slate-600")} title={r.dueText}>
-          {r.dueText}
+      <div className="flex w-[17.4em] shrink-0 flex-col items-end gap-[0.23em]">
+        <p className={clsx("flex max-w-full items-center gap-[0.42em] text-[1.39em] font-bold leading-tight", t.text)}>
+          <span aria-hidden className={clsx("size-[0.5em] shrink-0 rounded-full", t.dot)} />
+          <span className="truncate">{r.dueText}</span>
         </p>
-        {r.due && <p className="text-[1.05em] tabular-nums text-slate-400">{r.due}</p>}
+        {r.due && <p className="text-[1.28em] leading-tight text-ink-muted">Дуусах {r.due}</p>}
       </div>
     </li>
   );

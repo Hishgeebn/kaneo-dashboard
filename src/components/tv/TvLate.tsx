@@ -1,26 +1,30 @@
 import type { TaskItem } from "@/lib/tasks-progress";
 
-/** «What is late right now?»: the only place late tasks are listed (the most late first). */
+/**
+ * «Хамгийн их хоцорсон»: the most late open tasks (most days first): title over «Хэн · Алба», days on the right. Two
+ * lines because the card is narrow: on one line the title would keep only ~9 letters. The days column is reserved.
+ */
 export function TvLate({ tasks }: { tasks: TaskItem[] }) {
   return (
-    <section aria-label="Хоцорсон ажил" className="flex h-[7.4em] shrink-0 items-center gap-[2em] rounded-[0.6em] bg-raised px-[1.2em]">
-      <h2 className="w-[8em] shrink-0 text-[1.5em] font-bold leading-tight">Хоцорсон ажил</h2>
+    <section aria-label="Хамгийн их хоцорсон" className="flex min-h-0 flex-1 flex-col border border-hairline bg-raised">
+      <h2 className="flex h-[3.25em] shrink-0 items-center border-b border-hairline px-[1.39em]">
+        <span className="font-heading text-[1.39em] font-bold">Хамгийн их хоцорсон</span>
+      </h2>
       {tasks.length === 0 ? (
-        <p className="text-[1.5em] font-semibold text-done">Хоцорсон ажил алга</p>
+        <p className="flex flex-1 items-center justify-center text-[1.4em] font-semibold text-done">Хоцорсон ажил алга</p>
       ) : (
-        <ul className="grid min-w-0 flex-1 grid-cols-3 grid-rows-2 gap-x-[2em] gap-y-[0.5em]">
+        <ul className="flex min-h-0 flex-1 flex-col">
           {tasks.map((t) => (
-            <li key={t.id} className="min-w-0 leading-tight">
-              <div className="flex items-baseline justify-between gap-[0.8em]">
-                <p title={t.title} className="truncate text-[1.3em] font-semibold">
+            <li key={t.id} className="flex min-h-0 flex-1 items-center gap-[0.81em] border-b border-divider px-[1.39em] last:border-b-0">
+              <div className="min-w-0 flex-1 leading-[1.2]">
+                <p title={t.title} className="truncate text-[1.39em] font-semibold">
                   {t.title}
                 </p>
-                <span className="shrink-0 text-[1.3em] font-bold text-late">{t.daysLate} хоног</span>
+                <p className="truncate text-[1.28em] text-ink-muted">
+                  {t.assigneeName} · {t.projectName}
+                </p>
               </div>
-              <div className="flex gap-[1em] text-[1.15em] text-ink-muted">
-                <span className="min-w-0 truncate">{t.assigneeName}</span>
-                <span className="min-w-0 truncate">{t.projectName}</span>
-              </div>
+              <span className="shrink-0 whitespace-nowrap font-heading text-[1.39em] font-bold text-late">{t.daysLate} хоног</span>
             </li>
           ))}
         </ul>

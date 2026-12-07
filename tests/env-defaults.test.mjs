@@ -22,3 +22,18 @@ test("rejects secrets in code: no token or webhook secret among the defaults", (
   assert.deepEqual(secretsIn(DEFAULTS), []);
   assert.deepEqual(secretsIn({ KANEO_API_TOKEN: "x", KANEO_WORKSPACE_ID: "y" }), ["KANEO_API_TOKEN"]);
 });
+
+const requestsTs = () => readFileSync(new URL("../src/lib/kaneo/requests.ts", import.meta.url), "utf8");
+/** The home page loading every project but excluded ones (the old way) instead of the one chatbot project. */
+const filtersByExclude = (source) => /\bexcludeProjects\b/.test(source);
+
+test("KANEO_PROJECT_ID default is set and requests.ts filters on it", () => {
+  assert.equal(DEFAULTS.KANEO_PROJECT_ID, "uiua2so3apkvs7cvsngwu3rw");
+  assert.match(readFileSync(new URL("../src/lib/env.ts", import.meta.url), "utf8"), /DEFAULTS\.KANEO_PROJECT_ID/);
+  assert.match(requestsTs(), /p\.id === env\.KANEO_PROJECT_ID/);
+});
+
+test("rejects loading by excludeProjects on the home page", () => {
+  assert.equal(filtersByExclude(requestsTs()), false);
+  assert.equal(filtersByExclude("(p) => !env.excludeProjects.some((w) => p.name.includes(w))"), true);
+});

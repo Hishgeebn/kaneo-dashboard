@@ -3,10 +3,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   assigneeOptions,
+  filterHref,
   buildTaskProgress,
+  canMoveTask,
   lateTasks,
+  mostLateFirst,
+  nestSubtasks,
   paginate,
   unassignedLast,
+  withSections,
+  subtaskParents,
   toTaskItems,
   UNASSIGNED_KEY,
   UNASSIGNED_LABEL,
@@ -292,4 +298,131 @@ test("unassignedLast puts «Хариуцагчгүй» last whatever its open co
   assert.deepEqual(unassignedLast(p.byAssignee).map((r) => r.key), ["u-sara", "u-bat", UNASSIGNED_KEY]);
   assert.deepEqual(unassignedLast([]), []);
   assert.deepEqual(unassignedLast([{ key: "x" }, { key: "y" }]).map((r) => r.key), ["x", "y"]);
+});
+
+// ---- filterHref: the TV filter chips are plain links ----
+test("filterHref keeps the other filter and encodes ids", () => {
+  assert.equal(filterHref({ project: "p 1", assignee: "u/2" }), "/tasks?project=p%201&assignee=u%2F2");
+  assert.equal(filterHref({ project: "p1", assignee: UNASSIGNED_KEY }), "/tasks?project=p1&assignee=none");
+  assert.equal(filterHref({ assignee: "u1", tv: "0" }), "/tasks?assignee=u1&tv=0");
+});
+
+test("rejects empty values: no dangling params", () => {
+  assert.equal(filterHref({ project: "", assignee: "u1" }), "/tasks?assignee=u1");
+  assert.equal(filterHref({ project: "p1", assignee: "" }), "/tasks?project=p1");
+  assert.equal(filterHref({}), "/tasks");
+  assert.doesNotMatch(filterHref({ project: "", assignee: "", tv: "" }), /[?&=]/);
+});
+
+// ---- subtasks: in Kaneo a `subtask` relation's source is the parent, its target the child ----
+const rel = (sourceTaskId, targetTaskId, relationType = "subtask") => ({ id: `${sourceTaskId}-${targetTaskId}`, sourceTaskId, targetTaskId, relationType });
+
+test("subtaskParents maps target under source for subtask", () => {
+  assert.deepEqual(subtaskParents([rel("p1", "c1"), rel("p1", "c2"), rel("p1", "c1")]), { c1: "p1", c2: "p1" });
+  assert.deepEqual(subtaskParents([]), {});
+});
+
+test("subtaskParents rejects blocks and related relations", () => {
+  assert.deepEqual(subtaskParents([rel("p1", "c1", "blocks"), rel("p1", "c2", "related")]), {});
+});
+
+// Parent P with 5 subtasks (2 done); only some of them belong to the person shown.
+const family = () => [{
+  id: "p", name: "P", columns: cols("done"),
+  tasks: [
+    task("x9", "to-do", "u-bat", PAST), // unrelated, sorts first (overdue)
+    task("p1", "to-do", "u-bat"),
+    task("c1", "done", "u-bat"),
+    task("c2", "to-do", "u-bat"),
+    task("c3", "done", "u-sara"),
+    task("c4", "to-do", "u-sara"),
+    task("c5", "to-do", "u-sara"),
+  ],
+}];
+const parentOf = { c1: "p1", c2: "p1", c3: "p1", c4: "p1", c5: "p1" };
+
+test("nestSubtasks: child follows its parent with depth 1 and parent shows 2/5", () => {
+  const all = toTaskItems(family(), members, NOW);
+  const visible = all.filter((t) => t.assigneeKey === "u-bat");
+  const rows = nestSubtasks(visible, all, parentOf);
+  assert.deepEqual(rows.map((r) => [r.task.id, r.depth]), [["x9", 0], ["p1", 0], ["c1", 1], ["c2", 1]]);
+  assert.deepEqual(rows[1].subtasks, { done: 2, total: 5 }); // counted over the whole workspace, not the visible 2
+  assert.equal(rows[0].subtasks, undefined);
+  assert.equal(rows[2].subtasks, undefined);
+});
+
+test("nestSubtasks rejects nesting when parent is not in the visible list", () => {
+  const all = toTaskItems(family(), members, NOW);
+  const visible = all.filter((t) => t.assigneeKey === "u-sara");
+  const rows = nestSubtasks(visible, all, parentOf);
+  assert.deepEqual(rows.map((r) => [r.task.id, r.depth]), [["c3", 0], ["c4", 0], ["c5", 0]]); // in place, flat
+  // deeper chains and loops never drop a row: one level only
+  const loop = nestSubtasks(all, all, { ...parentOf, p1: "c1", x9: "x9" });
+  assert.equal(loop.length, all.length);
+  assert.deepEqual(new Set(loop.map((r) => r.task.id)), new Set(all.map((t) => t.id)));
+});
+
+test("buildTaskProgress totals unchanged with subtasks", () => {
+  const all = toTaskItems(family(), members, NOW);
+  const p = buildTaskProgress(family(), members, NOW);
+  assert.deepEqual([p.summary.total, p.summary.done, p.summary.open], [7, 2, 5]);
+  assert.equal(nestSubtasks(all, all, parentOf).length, p.summary.total); // nesting only reorders
+});
+
+// ---- canMoveTask: the status change on /tasks ----
+test("canMoveTask allows a column of the task's own project", () => {
+  assert.deepEqual(canMoveTask(projects(), "a2", "in-progress"), { ok: true, projectId: "pA", from: "to-do" });
+  assert.deepEqual(canMoveTask(projects(), "b3", "done"), { ok: true, projectId: "pB", from: "in-progress" });
+});
+
+test("canMoveTask rejects unknown task", () => {
+  assert.equal(canMoveTask(projects(), "nope", "to-do").ok, false);
+});
+
+test("canMoveTask rejects column of another project", () => {
+  // "done" is pB's final column; pA's is "үндсэн-ажил-дууссан"
+  assert.equal(canMoveTask(projects(), "a2", "done").ok, false);
+  assert.equal(canMoveTask(projects(), "b3", "үндсэн-ажил-дууссан").ok, false);
+});
+
+test("canMoveTask rejects archived task", () => {
+  const list = [{ id: "p", name: "P", columns: cols("done"), tasks: [task("z1", "archived", "u-bat")] }];
+  assert.equal(canMoveTask(list, "z1", "to-do").ok, false);
+});
+
+test("canMoveTask rejects task of an excluded project", () => {
+  // getWorkspaceTasks already drops excluded projects, so their tasks are simply not in the list
+  const kept = projects().filter((p) => p.id !== "pB");
+  assert.equal(canMoveTask(kept, "b3", "to-do").ok, false);
+  assert.equal(canMoveTask(kept, "a2", "to-do").ok, true);
+});
+
+test("mostLateFirst sorts offices by late count, most first", () => {
+  const rows = [{ name: "А", overdue: 1 }, { name: "Б", overdue: 12 }, { name: "В", overdue: 0 }, { name: "Г", overdue: 6 }];
+  assert.deepEqual(mostLateFirst(rows).map((r) => r.name), ["Б", "Г", "А", "В"]);
+  assert.deepEqual(rows.map((r) => r.name), ["А", "Б", "В", "Г"]); // the input is not changed
+});
+
+test("rejects reordering ties: equal late counts keep Kaneo's order", () => {
+  const rows = ["П1", "П2", "П3", "П4", "П5"].map((name, i) => ({ name, overdue: i === 3 ? 2 : 0 }));
+  assert.deepEqual(mostLateFirst(rows).map((r) => r.name), ["П4", "П1", "П2", "П3", "П5"]);
+  assert.deepEqual(mostLateFirst([]), []);
+});
+
+test("withSections: a head before late, open and done runs; subtasks stay under their parent", () => {
+  const all = toTaskItems(family(), members, NOW);
+  const mine = buildTaskProgress(family(), members, NOW, { assignee: "u-bat" }).byAssignee[0];
+  const rows = nestSubtasks([...mine.openTasks, ...mine.doneTasks], all, parentOf);
+  const items = withSections(rows);
+  assert.deepEqual(
+    items.map((i) => ("head" in i ? `# ${i.head}` : `${i.task.id}${i.depth ? " └" : ""}`)),
+    ["# late", "x9", "# open", "p1", "c2 └", "c1 └"], // c1 is done but stays under its open parent
+  );
+});
+
+test("rejects a head with no rows: an empty list has no sections", () => {
+  assert.deepEqual(withSections([]), []);
+  const done = toTaskItems(family(), members, NOW).filter((t) => t.done);
+  const items = withSections(done.map((task) => ({ task, depth: 0 })));
+  assert.deepEqual(items.filter((i) => "head" in i).map((i) => i.head), ["done"]);
 });

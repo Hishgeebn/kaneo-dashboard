@@ -1,29 +1,28 @@
-import { getDashboard, PERIODS, SOURCES, type PeriodKey, type SourceKey } from "@/lib/dashboard";
-import { Header } from "@/components/Header";
-import { KpiGrid } from "@/components/KpiGrid";
-import { Breakdown } from "@/components/Breakdown";
+import { getDashboard, PERIODS, type PeriodKey } from "@/lib/dashboard";
+import { HomeTopBar } from "@/components/HomeTopBar";
+import { HomeHero } from "@/components/HomeHero";
 import { OpenRequests } from "@/components/OpenRequests";
-import { OpenWeeks } from "@/components/OpenWeeks";
-import { Background } from "@/components/Background";
+import { FlowChart } from "@/components/FlowChart";
+import { DecidedBy } from "@/components/DecidedBy";
+import { Breakdown } from "@/components/Breakdown";
 
+/** The chatbot's student requests on the office TV: ?period=7d|1m|6m. */
 export default async function Page({ searchParams }: PageProps<"/">) {
-  const { period, source } = await searchParams;
-  const data = await getDashboard(isPeriod(period) ? period : "1m", isSource(source) ? source : "all");
+  const { period } = await searchParams;
+  const data = await getDashboard(isPeriod(period) ? period : "1m");
 
   return (
-    <main className="home-tv relative h-screen overflow-hidden bg-[linear-gradient(180deg,#1A2C6E_0%,#0E1E52_38%,#0A1740_60%,#24398A_78%,#5C7BC8_92%,#AFC2E9_100%)] font-sans">
-      <Background />
-      <div className="relative z-10 flex h-full flex-col gap-[0.6em] px-tv-side py-tv-top">
-        <div className="pb-[0.2em] pl-[1.2em] pt-[0.3em]">
-          <Header data={data} />
-        </div>
-        <section className="grid min-h-0 flex-1 grid-cols-[62fr_38fr] gap-[0.6em] [&>*]:min-w-0">
-          <div className="grid min-h-0 grid-rows-[1fr_14em] gap-[0.6em]">
+    <main className="home-tv relative isolate h-screen overflow-hidden bg-surface text-ink font-sans tabular-nums">
+      <div className="flex h-full flex-col px-tv-side py-tv-top">
+        <HomeTopBar data={data} />
+        <section className="mt-[1.39em] grid min-h-0 flex-1 grid-cols-[1040fr_744fr] gap-[1.39em] [&>*]:min-w-0">
+          <div className="flex min-h-0 flex-col gap-[1.39em]">
+            <HomeHero kpi={data.kpi} period={data.period} />
             <OpenRequests board={data.open} />
-            <OpenWeeks weeks={data.openWeeks} />
           </div>
-          <div className="grid min-h-0 grid-rows-[1fr_1.15fr] gap-[0.6em]">
-            <KpiGrid kpi={data.kpi} />
+          <div className="flex min-h-0 flex-col gap-[1.39em]">
+            <DecidedBy decided={data.decided} />
+            <FlowChart flow={data.flow} weekly={data.period === "6m"} />
             <Breakdown data={data} />
           </div>
         </section>
@@ -34,8 +33,4 @@ export default async function Page({ searchParams }: PageProps<"/">) {
 
 function isPeriod(value: unknown): value is PeriodKey {
   return typeof value === "string" && value in PERIODS;
-}
-
-function isSource(value: unknown): value is SourceKey {
-  return typeof value === "string" && value in SOURCES;
 }

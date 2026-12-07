@@ -1,21 +1,287 @@
 {
-  "generated_at": "2026-11-19T12:00:00+08:00",
-  "period": { "key": "7d", "from": "2026-11-13T00:00:00+08:00", "to": "2026-11-19T12:00:00+08:00", "tz": "Asia/Ulaanbaatar" },
-  "totals": { "arrived": 12, "resolved": 7, "rejected": 3, "cancelled": 1, "open": 4, "overdue_open": 2, "closed_late": 1 },
-  "by_type": [{ "number": "1.1", "title": "Шилжин ирсэн оюутны дүн дүйцүүлэх", "arrived": 5, "resolved": 3, "rejected": 1, "open": 1 }],
+  "generated_at": "2026-12-05T12:00:00+08:00",
+  "period": {
+    "key": "1m",
+    "from": "2026-11-06T00:00:00+08:00",
+    "to": "2026-12-05T12:00:00+08:00",
+    "tz": "Asia/Ulaanbaatar"
+  },
+  "totals": {
+    "arrived": 96,
+    "resolved": 9,
+    "rejected": 59,
+    "cancelled": 7,
+    "open": 21,
+    "overdue_open": 2,
+    "closed_late": 1
+  },
+  "by_type": [
+    {
+      "number": "1.1",
+      "title": "Шилжин ирсэн оюутны дүн дүйцүүлэх",
+      "arrived": 40,
+      "resolved": 3,
+      "rejected": 28,
+      "open": 7
+    },
+    {
+      "number": "13",
+      "title": "Чөлөө авах",
+      "arrived": 31,
+      "resolved": 4,
+      "rejected": 18,
+      "open": 7
+    },
+    {
+      "number": "8",
+      "title": "Төлбөрийн тодорхойлолт",
+      "arrived": 25,
+      "resolved": 2,
+      "rejected": 13,
+      "open": 7
+    }
+  ],
   "rejection_reasons": [
-    { "code": "debt", "label": "Төлбөрийн өртэй", "count": 2 },
-    { "code": "staff", "label": "Ажилтан татгалзсан", "count": 1 }
+    {
+      "code": "debt",
+      "label": "Төлбөрийн өртэй",
+      "count": 34
+    },
+    {
+      "code": "gpa",
+      "label": "Голч дүн хүрэхгүй",
+      "count": 19
+    },
+    {
+      "code": "staff",
+      "label": "Ажилтан татгалзсан",
+      "count": 5
+    },
+    {
+      "code": "parent",
+      "label": "Эцэг эх татгалзсан",
+      "count": 2
+    },
+    {
+      "code": "consent_lapsed",
+      "label": "Зөвшөөрлийн хугацаа дууссан",
+      "count": 1
+    }
   ],
   "overdue": {
-    "open": [{ "request_id": 42, "number": "13", "title": "Чөлөө авах", "office": "Сургалтын алба", "due": "2026-11-16T17:00:00+08:00", "days_late": 3 }],
-    "by_office": [{ "office": "Сургалтын алба", "open_overdue": 2, "closed_late": 1 }]
+    "open": [
+      {
+        "request_id": 42,
+        "number": "13",
+        "title": "Чөлөө авах",
+        "office": "Сургалтын алба",
+        "due": "2026-11-16T17:00:00+08:00",
+        "days_late": 3
+      }
+    ],
+    "by_office": [
+      {
+        "office": "Сургалтын алба",
+        "open_overdue": 2,
+        "closed_late": 1
+      }
+    ]
   },
-  "decision_time": { "avg_hours": 26.5, "median_hours": 20.0, "count": 10 },
-  "decided_by": { "auto": 6, "person": 4 },
+  "decision_time": {
+    "avg_hours": 14.6,
+    "median_hours": 0.0,
+    "count": 68
+  },
+  "decided_by": {
+    "auto": 58,
+    "person": 10
+  },
   "daily": [
-    { "date": "2026-11-18", "arrived": 4, "resolved": 2, "rejected": 1 },
-    { "date": "2026-11-19", "arrived": 0, "resolved": 0, "rejected": 0 }
+    {
+      "date": "2026-11-06",
+      "arrived": 9,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-07",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-08",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-09",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-10",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-11",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-12",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-13",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-14",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-15",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-16",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-17",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-18",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-19",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-20",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-21",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-22",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-23",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-24",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-25",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-26",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-27",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-28",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-29",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-11-30",
+      "arrived": 3,
+      "resolved": 1,
+      "rejected": 2
+    },
+    {
+      "date": "2026-12-01",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-12-02",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-12-03",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-12-04",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 2
+    },
+    {
+      "date": "2026-12-05",
+      "arrived": 3,
+      "resolved": 0,
+      "rejected": 1
+    }
   ],
-  "today": { "arrived": 0, "resolved": 0, "rejected": 0, "open": 4 }
+  "today": {
+    "arrived": 3,
+    "resolved": 0,
+    "rejected": 1,
+    "open": 21
+  }
 }

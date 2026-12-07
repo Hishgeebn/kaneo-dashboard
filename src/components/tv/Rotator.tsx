@@ -6,33 +6,31 @@ import { ROTATE_SECONDS } from "@/lib/timing";
 import { useRotation } from "./useRotation";
 
 /**
- * A section of the TV board: a heading row (title, then a column label over each number column),
- * and pages of rows. With more than one page it switches every ROTATE_SECONDS (src/lib/timing.ts)
- * and shows a quiet «2/4» with dots; with one page there is no indicator.
- * Motion: the bars grow once, on first load (`data-grow`, dropped after 1.5 s so later pages do not
- * replay it); pages only crossfade. Both are off for reduced motion (see globals.css).
- * The pages are rendered on the server and passed in; this only decides which one is visible.
+ * A card of the TV board: a head row (title, then the page marks and `aside` on the right, so `aside` can head the
+ * right-hand number column) and pages of rows. With
+ * more than one page it switches every ROTATE_SECONDS (src/lib/timing.ts) and shows «▬ ▬ 1/2»; with one page there
+ * is no indicator. Without a `title` there is no head and the marks float in the bottom-right corner. It holds the
+ * page while focus is inside (e.g. the status select). Motion: bars grow once on first load (`data-grow`, dropped
+ * after 1.5 s), pages crossfade; both off for reduced motion (globals.css). Pages are rendered on the server.
  */
 export function Rotator({
   title,
-  template,
-  labels,
+  aside,
   pages,
   seconds = ROTATE_SECONDS,
   className,
 }: {
-  title: string;
-  /** CSS grid-template-columns shared by the heading row and every row below it. */
-  template: string;
-  /** Labels for the columns after the first two (name and bar). */
-  labels: string[];
+  title?: React.ReactNode;
+  aside?: React.ReactNode;
   pages: React.ReactNode[];
   seconds?: number;
   className?: string;
 }) {
   const [grow, setGrow] = useState(true);
   const count = pages.length;
-  const current = useRotation(count, seconds);
+  // Someone is using a control on this page (e.g. the status select): don't switch it away under their finger.
+  const [focused, setFocused] = useState(false);
+  const current = useRotation(count, seconds, focused);
 
   useEffect(() => {
     const timer = setTimeout(() => setGrow(false), 1500);
@@ -41,36 +39,39 @@ export function Rotator({
 
   if (count === 0) return null;
 
-  return (
-    <section data-grow={grow} className={clsx("flex min-h-0 flex-col", className)}>
-      <div
-        className="grid items-baseline border-b border-hairline pb-[0.3em]"
-        style={{ gridTemplateColumns: template, columnGap: "1em" }}
-      >
-        <h2 className="col-span-2 flex items-baseline gap-[1em] text-[1.5em] font-bold leading-none">
-          {title}
-          {count > 1 && (
-            <span role="status" aria-label={`${count} хуудасны ${current + 1}-р хуудас`} className="flex items-center gap-[0.5em] text-[0.75em] font-medium text-ink-muted">
-              <span className="tabular-nums">
-                {current + 1}/{count}
-              </span>
-              <span aria-hidden className="flex items-center gap-[0.3em]">
-                {pages.map((_, i) => (
-                  <span key={i} className={clsx("size-[0.4em] rounded-full", i === current ? "bg-ink" : "bg-hairline")} />
-                ))}
-              </span>
-            </span>
-          )}
-        </h2>
-        {labels.map((l) => (
-          <span key={l} className="text-right text-[1.15em] font-medium text-ink-muted">
-            {l}
-          </span>
+  const marks = count > 1 && (
+    <span role="status" aria-label={`${count} хуудасны ${current + 1}-р хуудас`} className="flex shrink-0 items-center gap-[0.46em]">
+      <span aria-hidden className="flex items-center gap-[0.35em]">
+        {pages.map((_, i) => (
+          <span key={i} className={clsx("h-[0.35em] w-[1.39em]", i === current ? "bg-ink" : "bg-rule")} />
         ))}
-      </div>
-      <div key={current} className="page-fade min-h-0 flex-1">
+      </span>
+      <span className="font-heading text-[1.28em] font-bold tabular-nums">
+        {current + 1}/{count}
+      </span>
+    </span>
+  );
+
+  return (
+    <section
+      data-grow={grow}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused(false)}
+      className={clsx("relative flex min-h-0 flex-col border border-hairline bg-raised", className)}
+    >
+      {title !== undefined && (
+        <div className="flex h-[3.25em] shrink-0 items-center justify-between gap-[1em] border-b border-hairline px-[1.39em]">
+          <h2 className="min-w-0 truncate font-heading text-[1.39em] font-bold">{title}</h2>
+          <div className="flex min-w-0 items-center gap-[1.16em]">
+            {marks}
+            {aside && <span className="truncate text-[1.28em] text-ink-muted">{aside}</span>}
+          </div>
+        </div>
+      )}
+      <div key={current} className="page-fade min-h-0 flex-1 overflow-hidden">
         {pages[current]}
       </div>
+      {title === undefined && marks && <div className="absolute bottom-[0.6em] right-[1em] z-10 bg-raised px-[0.5em] py-[0.2em] ring-1 ring-hairline">{marks}</div>}
     </section>
   );
 }

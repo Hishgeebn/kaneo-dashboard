@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { z } from "zod";
 import { env } from "@/lib/env";
+import { chatbotRequestId } from "@/lib/open-requests";
 import { KANEO_REVALIDATE_SECONDS } from "@/lib/timing";
 import { getActivities, getAllTasks, getProjects, type KaneoActivity, type KaneoTask } from "./client";
 
@@ -23,7 +24,8 @@ export type StudentRequest = {
   /** False when the task arrived in Kaneo already closed, so its processing time is unknown. */
   durationKnown: boolean;
   dueAt: Date | null;
-  closedBy: "staff" | "ai" | null;
+  /** Chatbot request id from the card description; null for app cards. */
+  botId: number | null;
 };
 
 /** Red labels are rejection reasons ("Баримт дутуу", …). */
@@ -81,7 +83,7 @@ function toStudentRequest(
     closedAt: close ? new Date(close.createdAt) : outcome === "open" ? null : new Date(task.createdAt),
     durationKnown: statusClose !== undefined,
     dueAt: task.dueDate ? new Date(task.dueDate) : null,
-    closedBy: close ? (close.userId && env.aiUserIds.has(close.userId.toLowerCase()) ? "ai" : "staff") : null,
+    botId: chatbotRequestId(task.description ?? null),
   };
 }
 
@@ -89,8 +91,8 @@ function toStudentRequest(
 export const KANEO_CACHE_TAG = "kaneo";
 
 /**
- * All real student requests from every (non-excluded) project in the Kaneo workspace,
- * plus when they were fetched and how many came from each project.
+ * All real student requests of the one project KANEO_PROJECT_ID («Chatbot prod») in the Kaneo workspace,
+ * plus when they were fetched and the project's name and card count.
  * Cached on the server for KANEO_REVALIDATE_SECONDS (src/lib/timing.ts), so Kaneo is called at most that often.
  */
 export async function getStudentRequests() {
@@ -98,21 +100,20 @@ export async function getStudentRequests() {
   cacheLife({ stale: 30, revalidate: KANEO_REVALIDATE_SECONDS, expire: 24 * 3600 });
   cacheTag(KANEO_CACHE_TAG);
 
-  const projects = (await getProjects(env.KANEO_WORKSPACE_ID)).filter(
-    (p) => !env.excludeProjects.some((word) => p.name.toLowerCase().includes(word)),
-  );
+  const projects = (await getProjects(env.KANEO_WORKSPACE_ID)).filter((p) => p.id === env.KANEO_PROJECT_ID);
+  if (projects.length === 0) throw new Error("Kaneo: KANEO_PROJECT_ID not in workspace");
   const perProject = await Promise.all(
     projects.map(async (p) => {
       const board = await getAllTasks(p.id);
+      // tasks without a request type are internal work, not student requests
+      const requests = board.tasks.filter((t) => t.status !== "archived" && requestType(t) !== null);
+      const tests = requests.filter(isTestSubmission);
       return {
         name: p.name,
         columns: board.columns,
-        tasks: board.tasks.filter(
-          (t) =>
-            t.status !== "archived" &&
-            requestType(t) !== null && // tasks without a request type are internal work, not student requests
-            !isTestSubmission(t),
-        ),
+        tasks: requests.filter((t) => !isTestSubmission(t)),
+        // The chatbot API counts these as open (it has no test flag), so the open total subtracts them.
+        testOpenCards: tests.filter((t) => t.status !== "done" && t.status !== "rejected" && chatbotRequestId(t.description ?? null) !== null).length,
       };
     }),
   );
@@ -122,6 +123,8 @@ export async function getStudentRequests() {
   return {
     requests: tasks.map(({ project, task, columns }, i) => toStudentRequest(project, task, activities[i], columns)),
     fetchedAt: new Date(),
-    sources: perProject.map((p) => ({ name: p.name, count: p.tasks.length })),
+    project: { name: perProject[0].name, count: perProject[0].tasks.length },
+    /** Open chatbot cards hidden as test submissions (KANEO_TEST_MARKERS). */
+    testOpenCards: perProject.reduce((n, p) => n + p.testOpenCards, 0),
   };
 }

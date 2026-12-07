@@ -11,5 +11,6 @@ export const DEFAULTS = {
   KANEO_TASKS_WORKSPACE_ID: "f4niqdXopFzbZd4HUtTTZpoOabOf8Hg1",
   KANEO_EXCLUDE_PROJECTS: "staging,test",
   KANEO_TEST_MARKERS: "b24fm1195,pentest,tes test",
-  KANEO_CHATBOT_PROJECTS: "chatbot",
+  /** «Chatbot prod»: the only project the home page «/» reads (the chatbot's requests). */
+  KANEO_PROJECT_ID: "uiua2so3apkvs7cvsngwu3rw",
 } as const;

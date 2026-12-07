@@ -10,7 +10,7 @@ test("/tasks page still exists and opens by URL", () => {
 });
 
 test("rejects a link to /tasks on the home page header", () => {
-  const header = readFileSync(path("src/components/Header.tsx"), "utf8");
+  const header = readFileSync(path("src/components/HomeTopBar.tsx"), "utf8");
   assert.doesNotMatch(header, /href=["{`]*\/tasks/);
   assert.doesNotMatch(header, /Ажлын явц/);
 });

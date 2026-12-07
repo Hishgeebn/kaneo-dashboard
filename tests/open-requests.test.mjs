@@ -1,7 +1,7 @@
 // Run with `npm test`. The home page's open-request list: pure maths, no network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isClosedLate, isOverdue, openBoard, openByWeek } from "../src/lib/open-requests.ts";
+import { chatbotRequestId, isClosedLate, isOverdue, openBoard, unlistedText } from "../src/lib/open-requests.ts";
 
 const NOW = new Date("2026-12-02T04:00:00Z"); // 12:00 in Ulaanbaatar
 const days = (n) => new Date(NOW.getTime() + n * 86_400_000);
@@ -23,7 +23,7 @@ const req = (number, over = {}) => ({
   closedAt: null,
   durationKnown: true,
   dueAt: days(3),
-  closedBy: null,
+  botId: null,
   ...over,
 });
 
@@ -116,6 +116,120 @@ test("rows never carry the student name or student code", () => {
   for (const row of board.rows) assert.ok(!("who" in row) && !("student" in row));
 });
 
+test("rows never carry the student name or code from a chatbot card title", () => {
+  const botCard = req(1, { project: "chatbot", botId: 7, dueAt: days(-2) });
+  const board = openBoard([], bot({ open: 1 }, [late(7, 3)]), NOW, [botCard]);
+  const text = JSON.stringify(board);
+  assert.equal(board.rows.length, 1);
+  assert.ok(!text.includes(NAME) && !text.includes("Уянга") && !text.includes(CODE), text);
+});
+
+// ---- chatbot cards joined to the API ----
+const card = (n, botId, over = {}) => req(n, { project: "chatbot", botId, assignee: null, ...over });
+
+test("reads the chatbot request id from the card description", () => {
+  assert.equal(chatbotRequestId("**Хүсэлт:** №8 Тодорхойлолт\n\nЧатботын хүсэлт #123"), 123);
+});
+
+test("returns null for a card without the chatbot marker", () => {
+  assert.equal(chatbotRequestId("**Хүсэлт:** Тодорхойлолт"), null);
+  assert.equal(chatbotRequestId(null), null);
+});
+
+test("ignores other numbers in the description", () => {
+  assert.equal(chatbotRequestId("**Хүсэлт:** №8 Төлбөрийн тодорхойлолт, 2026"), null);
+});
+
+test("lists every open chatbot card while total stays the API open count", () => {
+  const cards = Array.from({ length: 14 }, (_, i) => card(i + 1, 100 + i));
+  const board = openBoard([], bot({ open: 16, overdue_open: 0 }), NOW, cards);
+  assert.equal(board.rows.length, 14);
+  assert.equal(board.total, 16);
+  assert.equal(board.unlisted, 2);
+});
+
+test("marks a chatbot card late from the API list and lists it once", () => {
+  const board = openBoard([], bot({ open: 2, overdue_open: 1 }, [late(7, 4)]), NOW, [card(1, 7), card(2, 8)]);
+  assert.equal(board.rows.length, 2);
+  const r7 = board.rows.find((r) => r.number === 1);
+  assert.equal(r7.overdue, true);
+  assert.equal(r7.dueText, "4 хоног хэтэрсэн");
+  assert.equal(board.rows.find((r) => r.number === 2).overdue, false);
+});
+
+test("still lists an API late request that has no card", () => {
+  const board = openBoard([], bot({ open: 2, overdue_open: 1 }, [late(7, 4)]), NOW, [card(2, 8)]);
+  assert.deepEqual(board.rows.map((r) => r.key).filter((k) => k.startsWith("bot-")), ["bot-7"]);
+  assert.equal(board.rows.length, 2);
+});
+
+test("does not list an API late request twice when its card is open", () => {
+  const board = openBoard([], bot({ open: 1, overdue_open: 1 }, [late(7, 4)]), NOW, [card(1, 7)]);
+  assert.equal(board.rows.length, 1);
+  assert.ok(!board.rows.some((r) => r.key === "bot-7"));
+});
+
+test("does not mark a chatbot card late from its Kaneo due date when the API says it is on time", () => {
+  const board = openBoard([], bot({ open: 1, overdue_open: 0 }), NOW, [card(1, 8, { dueAt: days(-3) })]);
+  assert.equal(board.rows[0].overdue, false);
+  assert.equal(board.rows[0].dueText, "Хугацаагүй");
+});
+
+test("skips resolved and rejected chatbot cards", () => {
+  const closed = { outcome: "resolved", closedAt: days(-1) };
+  const board = openBoard([], bot({ open: 1 }), NOW, [card(1, 1, closed), card(2, 2, { ...closed, outcome: "rejected" }), card(3, 3)]);
+  assert.deepEqual(board.rows.map((r) => r.number), [3]);
+});
+
+test("chatbot cards never change total or overdue", () => {
+  const b = bot({ open: 5, overdue_open: 1 }, [late(7, 2)]);
+  const without = openBoard([req(1)], b, NOW);
+  const withCards = openBoard([req(1)], b, NOW, [card(2, 7), card(3, 8), card(4, 9)]);
+  assert.equal(withCards.total, without.total);
+  assert.equal(withCards.overdue, without.overdue);
+});
+
+test("overdue equals the red rows when the API late list is complete", () => {
+  const b = bot({ open: 4, overdue_open: 2 }, [late(7, 2), late(8, 5)]);
+  const board = openBoard([], b, NOW, [card(1, 7), card(2, 9, { dueAt: days(-9) }), card(3, 10)]);
+  assert.equal(board.rows.filter((r) => r.overdue).length, board.overdue);
+});
+
+test("unlisted is negative when Kaneo has more open chatbot cards than the API", () => {
+  const board = openBoard([], bot({ open: 1 }), NOW, [card(1, 1), card(2, 2), card(3, 3)]);
+  assert.equal(board.unlisted, -2);
+});
+
+test("open total excludes the test cards the dashboard hid", () => {
+  // 21 open in the API, one of them a test card the dashboard hides: 20 real, 18 listed, 2 without a card.
+  const cards = Array.from({ length: 18 }, (_, i) => card(i + 1, 100 + i));
+  const board = openBoard([], bot({ open: 21, overdue_open: 0 }), NOW, cards, 1);
+  assert.equal(board.total, 20);
+  assert.equal(board.unlisted, 2);
+  assert.equal(unlistedText(board.unlisted), "Чатботын 2 хүсэлт жагсаалтад ороогүй (Kaneo-д карт алга)");
+  // without the chatbot API the test cards are already left out of the counted cards
+  assert.equal(openBoard([req(1)], null, NOW, [], 3).total, 1);
+});
+
+test("rejects an open total below the rows listed", () => {
+  const cards = Array.from({ length: 4 }, (_, i) => card(i + 1, 100 + i));
+  const board = openBoard([], bot({ open: 5, overdue_open: 0 }), NOW, cards, 3); // 5 − 3 = 2 < 4 rows
+  assert.equal(board.total, 4);
+  assert.equal(board.unlisted, 0);
+});
+
+test("says how many chatbot requests are not listed", () => {
+  assert.equal(unlistedText(2), "Чатботын 2 хүсэлт жагсаалтад ороогүй (Kaneo-д карт алга)");
+});
+
+test("says how many chatbot cards stay open in Kaneo", () => {
+  assert.equal(unlistedText(-1), "Kaneo-д 1 чатбот карт хаагдаагүй үлдсэн");
+});
+
+test("says nothing when the list matches the total", () => {
+  assert.equal(unlistedText(0), null);
+});
+
 test("kpi closedLate counts only requests closed after their due date", () => {
   assert.equal(isClosedLate(req(1, { outcome: "resolved", dueAt: days(-5), closedAt: days(-2) })), true);
   assert.equal(isClosedLate(req(2, { outcome: "resolved", dueAt: days(-2), closedAt: days(-5) })), false); // on time
@@ -123,74 +237,15 @@ test("kpi closedLate counts only requests closed after their due date", () => {
   assert.equal(isClosedLate(req(4, { outcome: "resolved", dueAt: null, closedAt: days(-1) })), false); // no due date
 });
 
-// ---- openByWeek: NOW is Wednesday 2026-12-02 (Ulaanbaatar). Weeks run Monday to Sunday. ----
-const at = (iso) => new Date(iso); // UTC instants; Ulaanbaatar is UTC+8
-// Week ends (Sunday 23:59:59.999 UB): 11-29 (1 back), 11-22, 11-15, 11-08, ...
-const WEEK_BACK = (n) => new Date(NOW.getTime() - n * 7 * 86_400_000);
-const botWeeks = (open, daily, extra = {}) => ({ ...bot({ open, ...extra }), daily });
-const day = (date, arrived, resolved = 0, rejected = 0) => ({ date, arrived, resolved, rejected });
-
-test("last week bar equals openBoard total for Kaneo plus chatbot", () => {
-  const b = botWeeks(10, [day("2026-10-01", 0), day("2026-12-01", 3, 1, 0)]);
-  const reqs = [req(1), req(2, { createdAt: days(-1) })];
-  const weeks = openByWeek(reqs, b, NOW);
-  assert.equal(weeks.at(-1).open, openBoard(reqs, b, NOW).total);
-  assert.equal(weeks.at(-1).current, true);
-  assert.equal(weeks.at(-1).label, "Энэ 7 хоног");
-  assert.equal(weeks.length, 8);
-  assert.equal(weeks[0].label, "10/12"); // oldest week starts Monday 10-12
+test("soon: open work due within 72 hours is flagged amber", () => {
+  const board = openBoard([req(1, { dueAt: days(1) }), req(2, { dueAt: days(2.9) }), req(3, { dueAt: new Date(NOW.getTime() + 3 * 3_600_000) })], null, NOW);
+  assert.deepEqual(board.rows.map((r) => [r.number, r.soon]), [[3, true], [1, true], [2, true]]);
+  assert.equal(board.rows[1].dueText, "1 хоног үлдсэн");
 });
 
-test("card created in week 3 and closed in week 5 counts in weeks 3 and 4 only", () => {
-  // weeks are numbered 1..8 oldest first: week n starts Monday 2026-10-12 + 7(n-1) days
-  const created = at("2026-10-28T04:00:00Z"); // week 3 (10-26..11-01)
-  const closed = at("2026-11-11T04:00:00Z"); // week 5 (11-09..11-15)
-  const weeks = openByWeek([req(1, { createdAt: created, outcome: "resolved", closedAt: closed })], null, NOW);
-  assert.deepEqual(weeks.map((w) => w.open), [0, 0, 1, 1, 0, 0, 0, 0]);
-});
-
-test("chatbot backlog goes back by daily arrived minus resolved minus rejected", () => {
-  // open now 10; since Sunday 11-29: 12-01 had +4 -1 -1 = +2, 12-02 had +1 => 3 more now than at last week's end
-  const daily = [day("2026-10-01", 0), day("2026-11-30", 0), day("2026-12-01", 4, 1, 1), day("2026-12-02", 1)];
-  const weeks = openByWeek([], botWeeks(10, daily), NOW);
-  assert.equal(weeks.at(-1).open, 10);
-  assert.equal(weeks.at(-2).open, 7);
-});
-
-test("card created Monday 00:30 Ulaanbaatar (Sunday UTC) belongs to the new week", () => {
-  const created = at("2026-11-29T16:30:00Z"); // Mon 2026-11-30 00:30 UB
-  const weeks = openByWeek([req(1, { createdAt: created })], null, NOW);
-  assert.equal(weeks.at(-1).open, 1);
-  assert.equal(weeks.at(-2).open, 0);
-});
-
-test("does not count a card closed before the week end", () => {
-  const weeks = openByWeek([req(1, { createdAt: WEEK_BACK(3), outcome: "resolved", closedAt: WEEK_BACK(2) })], null, NOW);
-  assert.equal(weeks.at(-1).open, 0);
-  assert.equal(weeks.at(-2).open, 0);
-});
-
-test("does not count a card created after the week end", () => {
-  const weeks = openByWeek([req(1, { createdAt: days(-1) })], null, NOW);
-  assert.equal(weeks.at(-2).open, 0);
-  assert.equal(weeks.at(-1).open, 1);
-});
-
-test("drops weeks the chatbot daily history does not cover instead of guessing", () => {
-  const weeks = openByWeek([], botWeeks(5, [day("2026-11-20", 0), day("2026-12-01", 1)]), NOW);
-  // history starts Fri 11-20: week ending 11-22 is covered, the one ending 11-15 is not
-  assert.deepEqual(weeks.map((w) => w.label), ["11/16", "11/23", "Энэ 7 хоног"]);
-  assert.deepEqual(openByWeek([], botWeeks(5, []), NOW).map((w) => w.label), ["Энэ 7 хоног"]);
-});
-
-test("chatbot week never goes below zero", () => {
-  const weeks = openByWeek([], botWeeks(1, [day("2026-10-01", 0), day("2026-12-01", 0, 9, 0)]), NOW);
-  assert.ok(weeks.every((w) => w.open >= 0));
-  assert.equal(weeks.at(-2).open, 10);
-});
-
-test("chatbot cards in shown plus null history do not double count", () => {
-  const shown = [req(1, { project: "chatbot" }), req(2, { project: "chatbot", createdAt: days(-1) })];
-  const weeks = openByWeek(shown, null, NOW);
-  assert.equal(weeks.at(-1).open, openBoard(shown, null, NOW).total);
+test("rejects soon on late, far and undated requests", () => {
+  const board = openBoard([req(1, { dueAt: days(-1) }), req(2, { dueAt: days(4) }), req(3, { dueAt: null })], null, NOW);
+  assert.deepEqual(board.rows.map((r) => [r.number, r.soon]), [[1, false], [2, false], [3, false]]);
+  const chatbot = openBoard([], bot({}, [late(7, 2)]), NOW);
+  assert.equal(chatbot.rows[0].soon, false);
 });

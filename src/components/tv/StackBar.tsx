@@ -1,16 +1,16 @@
 import clsx from "clsx";
 
 /**
- * One stacked bar: done | open (on time) | late. The bar always fills its track, so the segments show
- * the share of this row's tasks; the numbers next to it carry the same facts (colour is never the only
- * signal). 2px-ish gaps between segments, rounded only at the outer ends.
+ * One stacked bar: done | open (on time) | late, square ends with thin gaps (the mock's bars). The bar always fills
+ * its track, so the segments show the share of this row's tasks; the numbers next to it carry the same facts
+ * (colour is never the only signal). Pass the height (and gap) in `className`.
  */
 export function StackBar({
   done,
   onTrack,
   late,
   label,
-  className,
+  className = "h-[0.81em] gap-[0.12em]",
 }: {
   done: number;
   onTrack: number;
@@ -25,11 +25,7 @@ export function StackBar({
   ].filter((p) => p.n > 0);
 
   return (
-    <div
-      role="img"
-      aria-label={`${label}: ${done} дууссан, ${onTrack} хийгдэж буй, ${late} хоцорсон`}
-      className={clsx("bar-grow flex h-[1.1em] gap-[0.1em] overflow-hidden rounded-[0.25em]", className)}
-    >
+    <div role="img" aria-label={`${label}: ${done} дууссан, ${onTrack} хийгдэж буй, ${late} хоцорсон`} className={clsx("bar-grow flex bg-track", className)}>
       {parts.map((p) => (
         <span key={p.color} className={p.color} style={{ flex: `${p.n} 1 0` }} />
       ))}

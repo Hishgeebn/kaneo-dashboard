@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 const HOME_FILES = [
   "src/app/page.tsx",
-  ...["Header", "KpiGrid", "Card", "OpenRequests", "AutoScroll", "OpenWeeks", "Breakdown", "RefreshButton", "LiveStatus"].map(
+  ...["HomeTopBar", "HomeHero", "OpenRequests", "AutoScroll", "DecidedBy", "Breakdown", "FlowChart", "RefreshButton", "LiveStatus", "UfeBand", "Segmented"].map(
     (name) => `src/components/${name}.tsx`,
   ),
 ];
@@ -97,18 +97,31 @@ test("rejects a home page that imports PageCycle", () => {
   assert.equal(importsPageCycle('import { AutoScroll } from "./AutoScroll";'), false);
 });
 
-/** Class list of the «Өнөөдөр» box (the element marked data-today) in Header source, or null. */
-function todayBoxClasses(source) {
-  return source.match(/data-today[^>]*className="([^"]+)"/)?.[1] ?? null;
-}
-/** True when the box fills the free header width instead of hugging its content. */
-const todayBoxIsLong = (cls) => cls !== null && /\bflex-1\b/.test(cls) && !/\bshrink-0\b/.test(cls);
+/** The old «Бүгд / Апп (REQ) / Чатбот» switch: the home page now shows the chatbot's requests only. */
+const hasSourceSwitch = (source) => /source=|\bSOURCES\b|\bSourceKey\b/.test(source);
 
-test("the «Өнөөдөр» box stretches across the free header width", () => {
-  assert.ok(todayBoxIsLong(todayBoxClasses(read("src/components/Header.tsx"))));
+test("home page has no source switch", () => {
+  for (const file of ["src/app/page.tsx", "src/components/HomeTopBar.tsx", "src/lib/dashboard.ts"]) {
+    assert.equal(hasSourceSwitch(read(file)), false, file);
+  }
 });
 
-test("rejects a short «Өнөөдөр» box that only hugs its content (shrink-0, no flex-1)", () => {
-  assert.equal(todayBoxIsLong(todayBoxClasses('<div data-today className="relative flex shrink-0 items-center">')), false);
-  assert.equal(todayBoxIsLong(todayBoxClasses("<div className=\"flex-1\">")), false);
+test("rejects a header that still links source=app", () => {
+  assert.equal(hasSourceSwitch('<Link href={`/?period=${key}&source=app`}>'), true);
+  assert.equal(hasSourceSwitch('<Link href={`/?period=${key}`}>'), false);
+});
+
+/** The tile labels in a HomeHero source, in order. */
+const tileLabels = (source) => [...source.matchAll(/<Tile label="([^"]+)"/g)].map((m) => m[1]);
+
+test("renders Зөвшөөрсөн, Татгалзсан, Цуцалсан and no Дундаж tile", () => {
+  assert.deepEqual(tileLabels(read("src/components/HomeHero.tsx")), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Цуцалсан"]);
+  assert.match(read("src/components/DecidedBy.tsx"), /\{share\.total\} шийдвэр/);
+});
+
+test("rejects the label Шийдвэрлэсэн on a tile", () => {
+  const old = '<Tile label="Ирсэн">1</Tile><Tile label="Шийдвэрлэсэн">2</Tile><Tile label="Дундаж хугацаа">3</Tile>';
+  assert.notDeepEqual(tileLabels(old), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Цуцалсан"]);
+  assert.ok(tileLabels(old).includes("Шийдвэрлэсэн"));
+  assert.ok(!tileLabels(read("src/components/HomeHero.tsx")).some((l) => l === "Шийдвэрлэсэн" || l.startsWith("Дундаж")));
 });

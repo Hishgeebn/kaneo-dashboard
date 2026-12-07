@@ -1,11 +1,13 @@
 // Pure maths for the home page's «Шийдвэрлээгүй хүсэлт» list. No "server-only" and no runtime `@/`
 // imports, so `npm test` can load it with plain Node.
 import { tz } from "@date-fns/tz";
-import { differenceInCalendarDays, endOfWeek, format, isAfter, startOfWeek, subWeeks } from "date-fns";
+import { differenceInCalendarDays, format, isAfter } from "date-fns";
 import type { ChatbotDashboard } from "./chatbot/schema";
 import type { StudentRequest } from "./kaneo/requests";
 
 const ub = { in: tz("Asia/Ulaanbaatar") };
+/** «Due soon» (amber) = within 72 h, the same as DUE_SOON_HOURS on /tasks (no runtime import, so plain Node can test it). */
+const SOON_MS = 72 * 3_600_000;
 
 /**
  * One line on the TV. PRIVACY: the TV hangs in a public office, so this type has no student name
@@ -22,6 +24,8 @@ export type OpenRow = {
   /** Office holding a chatbot request (an office, not a person). */
   office: string | null;
   overdue: boolean;
+  /** Open, not late yet, due within 72 h (amber on the TV). */
+  soon: boolean;
   /** MM/dd in Ulaanbaatar time. */
   due: string | null;
   dueText: string;
@@ -38,98 +42,102 @@ export function isClosedLate(r: StudentRequest) {
   return r.outcome !== "open" && r.dueAt !== null && r.closedAt !== null && isAfter(r.closedAt, r.dueAt);
 }
 
+/** The chatbot request id a chatbot Kaneo card names in its description («Чатботын хүсэлт #123»). */
+export function chatbotRequestId(description: string | null): number | null {
+  const m = /Чатботын хүсэлт #(\d+)/.exec(description ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+function kaneoRow(r: StudentRequest, now: Date): OpenRow {
+  const late = isOverdue(r, now);
+  const daysLeft = r.dueAt ? differenceInCalendarDays(r.dueAt, now, ub) : null;
+  return {
+    key: `${r.number}-${r.createdAt.getTime()}`,
+    number: r.number,
+    type: r.type,
+    status: r.status,
+    assignee: r.assignee,
+    office: null,
+    overdue: late,
+    soon: !late && r.dueAt !== null && r.dueAt.getTime() - now.getTime() <= SOON_MS,
+    due: r.dueAt ? format(r.dueAt, "MM/dd", ub) : null,
+    dueText:
+      daysLeft === null
+        ? "Хугацаагүй"
+        : late
+          ? `${Math.max(1, -daysLeft)} хоног хэтэрсэн`
+          : daysLeft === 0
+            ? "Өнөөдөр дуусна"
+            : `${daysLeft} хоног үлдсэн`,
+    dueMs: r.dueAt?.getTime() ?? null,
+  };
+}
+
 /**
  * The current backlog: every open Kaneo request (whatever the period) plus the chatbot's open ones.
- * Rows are most overdue first, then nearest due date, then those without a due date.
+ * `botCards` are the chatbot's own Kaneo cards: they give the chatbot rows (joined to the API by
+ * request id) but never change `total` / `overdue`, which come from the API (`total` less the `testOpenCards`). Rows are most overdue
+ * first, then nearest due date, then those without a due date.
  */
-export function openBoard(all: StudentRequest[], bot: ChatbotDashboard | null, now: Date) {
+export function openBoard(
+  all: StudentRequest[],
+  bot: ChatbotDashboard | null,
+  now: Date,
+  botCards: StudentRequest[] = [],
+  /** Open chatbot cards the dashboard hid as tests; the API still counts them as open. */
+  testOpenCards = 0,
+) {
   const kaneoOpen = all.filter((r) => r.outcome === "open");
-  const kaneoRows = kaneoOpen.map((r): OpenRow => {
-    const late = isOverdue(r, now);
-    const daysLeft = r.dueAt ? differenceInCalendarDays(r.dueAt, now, ub) : null;
-    return {
-      key: `${r.number}-${r.createdAt.getTime()}`,
-      number: r.number,
-      type: r.type,
-      status: r.status,
-      assignee: r.assignee,
-      office: null,
-      overdue: late,
-      due: r.dueAt ? format(r.dueAt, "MM/dd", ub) : null,
-      dueText:
-        daysLeft === null
-          ? "Хугацаагүй"
-          : late
-            ? `${Math.max(1, -daysLeft)} хоног хэтэрсэн`
-            : daysLeft === 0
-              ? "Өнөөдөр дуусна"
-              : `${daysLeft} хоног үлдсэн`,
-      dueMs: r.dueAt?.getTime() ?? null,
-    };
-  });
-  // shortcut: chatbot API lists only late requests (max 50); ask the backend for all open ids if the office wants them listed
-  const botRows = (bot?.overdue.open ?? []).map(
-    (o): OpenRow => ({
-      key: `bot-${o.request_id}`,
-      number: null,
-      type: `№${o.number} ${o.title}`,
-      status: "Чатбот",
-      assignee: null,
-      office: o.office,
-      overdue: true,
-      due: format(new Date(o.due), "MM/dd", ub),
-      dueText: `${Math.max(1, o.days_late)} хоног хэтэрсэн`,
-      dueMs: new Date(o.due).getTime(),
-    }),
-  );
+  const kaneoRows = kaneoOpen.map((r) => kaneoRow(r, now));
 
-  const rows = [...kaneoRows, ...botRows].sort(
+  const late = new Map((bot?.overdue.open ?? []).map((o) => [o.request_id, o]));
+  const cut = !!bot && bot.totals.overdue_open > late.size;
+  const openCards = botCards.filter((r) => r.outcome === "open");
+  const cardRows = openCards.map((r): OpenRow => {
+    const row = kaneoRow(r, now);
+    const o = r.botId === null ? undefined : late.get(r.botId);
+    if (o) return { ...row, overdue: true, soon: false, due: format(new Date(o.due), "MM/dd", ub), dueText: `${Math.max(1, o.days_late)} хоног хэтэрсэн`, dueMs: new Date(o.due).getTime() };
+    // shortcut: API lists max 50 late; past that a card's own due date decides, exact once the backend lists all open ids
+    if (row.overdue && !cut) return { ...row, overdue: false, soon: false, due: null, dueText: "Хугацаагүй", dueMs: null };
+    return row;
+  });
+  const carded = new Set(openCards.map((r) => r.botId));
+  const botRows = [...late.values()]
+    .filter((o) => !carded.has(o.request_id))
+    .map(
+      (o): OpenRow => ({
+        key: `bot-${o.request_id}`,
+        number: null,
+        type: `№${o.number} ${o.title}`,
+        status: "Чатбот",
+        assignee: null,
+        office: o.office,
+        overdue: true,
+        soon: false,
+        due: format(new Date(o.due), "MM/dd", ub),
+        dueText: `${Math.max(1, o.days_late)} хоног хэтэрсэн`,
+        dueMs: new Date(o.due).getTime(),
+      }),
+    );
+
+  const rows = [...kaneoRows, ...cardRows, ...botRows].sort(
     (a, b) =>
       (a.dueMs ?? Infinity) - (b.dueMs ?? Infinity) ||
       (a.number ?? Infinity) - (b.number ?? Infinity) ||
       a.key.localeCompare(b.key),
   );
-  const total = kaneoOpen.length + (bot?.totals.open ?? 0);
+  const counted = kaneoOpen.length + (bot?.totals.open ?? 0);
+  // Taking the tests off never drops the total below the rows listed (an API total already below them stays: see `unlisted`).
+  const total = bot ? Math.max(Math.min(rows.length, counted), counted - testOpenCards) : counted;
   return {
     total,
     overdue: kaneoRows.filter((r) => r.overdue).length + (bot?.totals.overdue_open ?? 0),
     rows,
-    /** Chatbot requests counted in `total` but not listed (not late). */
-    unlisted: Math.max(0, total - rows.length),
+    /** >0: chatbot requests with no open card in Kaneo. <0: open chatbot cards the chatbot already closed. */
+    unlisted: total - rows.length,
   };
 }
 
-export type WeekOpen = { label: string; open: number; current: boolean };
-
-/**
- * How many requests were still unresolved at the end of each Mon–Sun week (Ulaanbaatar time), oldest
- * first; the newest week ends now. Kaneo is replayed from created/closed dates; the chatbot is walked
- * back from today's open total by its daily arrived − resolved − rejected. A past week the chatbot's
- * daily history does not reach is dropped, never guessed.
- */
-export function openByWeek(
-  requests: StudentRequest[],
-  bot: Pick<ChatbotDashboard, "totals" | "daily"> | null,
-  now: Date,
-  weeks = 8,
-): WeekOpen[] {
-  const week = { weekStartsOn: 1 as const, ...ub };
-  const firstDay = bot?.daily[0]?.date;
-  const out: WeekOpen[] = [];
-  for (let i = 0; i < weeks; i++) {
-    const start = startOfWeek(subWeeks(now, i, ub), week);
-    const end = i === 0 ? now : endOfWeek(start, week);
-    const endDay = format(end, "yyyy-MM-dd", ub);
-    if (bot && i > 0 && (!firstDay || format(new Date(end.getTime() + 86_400_000), "yyyy-MM-dd", ub) < firstDay)) continue;
-    let open = requests.filter(
-      (r) => !isAfter(r.createdAt, end) && (r.outcome === "open" || (r.closedAt !== null && isAfter(r.closedAt, end))),
-    ).length;
-    if (bot) {
-      // shortcut: chatbot daily[] has no cancellations, so past weeks undercount by later cancellations; exact once the backend adds daily cancelled
-      const later = bot.daily.filter((d) => d.date > endDay).reduce((n, d) => n + d.arrived - d.resolved - d.rejected, 0);
-      open += Math.max(0, bot.totals.open - later);
-    }
-    out.unshift({ label: i === 0 ? "Энэ 7 хоног" : format(start, "MM/dd", ub), open, current: i === 0 });
-  }
-  return out;
+export function unlistedText(n: number): string | null {
+  return n > 0 ? `Чатботын ${n} хүсэлт жагсаалтад ороогүй (Kaneo-д карт алга)` : n < 0 ? `Kaneo-д ${-n} чатбот карт хаагдаагүй үлдсэн` : null;
 }

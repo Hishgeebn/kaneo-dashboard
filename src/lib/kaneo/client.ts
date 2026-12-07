@@ -75,3 +75,29 @@ export function getActivities(taskIds: string[]): Promise<KaneoActivity[][]> {
     ),
   );
 }
+
+/** Every relation (subtask / blocks / related) of each task, in the same order. A task's relations list it as source or target. */
+export function getTaskRelations(taskIds: string[]) {
+  return Promise.all(
+    taskIds.map((taskId) =>
+      limit(async () => {
+        const { data, error } = await kaneo.GET("/task-relation/{taskId}", { params: { path: { taskId } } });
+        if (error || !data) throw new Error(`Kaneo: failed to load relations for ${taskId}: ${error}`);
+        return data;
+      }),
+    ),
+  );
+}
+
+/**
+ * Moves a task to another column of its own project (`status` = the column's slug; Kaneo checks it belongs to
+ * the task's project). Never throws: a refusal or a network error comes back as `{ ok: false }`.
+ */
+export async function setTaskStatus(taskId: string, status: string): Promise<{ ok: true } | { ok: false; status: number }> {
+  try {
+    const { error, response } = await kaneo.PUT("/task/status/{id}", { params: { path: { id: taskId } }, body: { status } });
+    return error === undefined && response.ok ? { ok: true } : { ok: false, status: response.status };
+  } catch {
+    return { ok: false, status: 0 }; // Kaneo unreachable
+  }
+}

@@ -52,6 +52,8 @@ export type TaskItem = {
   number: number | null;
   projectId: string;
   projectName: string;
+  /** The slug of the board column the task sits in (Kaneo's `status`); what a status change sends. */
+  columnId: string;
   columnName: string;
   done: boolean;
   overdue: boolean;
@@ -143,6 +145,7 @@ export function toTaskItems(projects: ProgressProject[], members: ProgressMember
         number: task.number,
         projectId: project.id,
         projectName: project.name,
+        columnId: task.status,
         columnName: column?.name ?? task.status,
         done,
         overdue,
@@ -159,6 +162,76 @@ export function toTaskItems(projects: ProgressProject[], members: ProgressMember
     }
   }
   return items;
+}
+
+/** A Kaneo task relation; for `subtask` the source is the parent and the target the child. */
+export type TaskRelation = { sourceTaskId: string; targetTaskId: string; relationType: string };
+
+/** child task id → parent task id, from `subtask` relations only (`blocks` / `related` are not nesting). */
+export function subtaskParents(relations: readonly TaskRelation[]): Record<string, string> {
+  const parentOf: Record<string, string> = {};
+  for (const r of relations) if (r.relationType === "subtask") parentOf[r.targetTaskId] = r.sourceTaskId;
+  return parentOf;
+}
+
+export type NestedRow = {
+  task: TaskItem;
+  /** 1 = shown right under its parent, indented. */
+  depth: 0 | 1;
+  /** Only on a parent: its subtasks over the whole workspace («2/5 дууссан»). */
+  subtasks?: { done: number; total: number };
+};
+
+/**
+ * `visible` in its own order, but each subtask moved right after its parent (depth 1) when that parent is in
+ * `visible` too; otherwise it stays where it was at depth 0. A parent's done/total counts every subtask in `all`.
+ * Only reorders: the result has exactly the rows of `visible`.
+ */
+export function nestSubtasks(visible: readonly TaskItem[], all: readonly TaskItem[], parentOf: Record<string, string>): NestedRow[] {
+  const counts = new Map<string, { done: number; total: number }>();
+  for (const t of all) {
+    const parent = parentOf[t.id];
+    if (!parent) continue;
+    const c = counts.get(parent) ?? { done: 0, total: 0 };
+    counts.set(parent, { done: c.done + Number(t.done), total: c.total + 1 });
+  }
+
+  const shown = new Set(visible.map((t) => t.id));
+  // shortcut: one level of nesting, upgrade if teams nest deeper. A child nests only under a parent that is
+  // itself top level, so grandchildren and loops stay flat instead of being lost.
+  const nests = (id: string) => {
+    const parent = parentOf[id];
+    return parent !== undefined && shown.has(parent) && !shown.has(parentOf[parent] ?? "");
+  };
+  const children = new Map<string, TaskItem[]>();
+  for (const t of visible) if (nests(t.id)) children.set(parentOf[t.id], [...(children.get(parentOf[t.id]) ?? []), t]);
+
+  const rows: NestedRow[] = [];
+  for (const t of visible) {
+    if (nests(t.id)) continue;
+    rows.push({ task: t, depth: 0, subtasks: counts.get(t.id) });
+    for (const c of children.get(t.id) ?? []) rows.push({ task: c, depth: 1, subtasks: counts.get(c.id) });
+  }
+  return rows;
+}
+
+/**
+ * May `taskId` be moved to the column `columnId` from /tasks? Only a task of `projects` (the workspace's
+ * projects, excluded ones already dropped), not archived, and only to a column of that task's own project.
+ */
+export function canMoveTask(
+  projects: readonly ProgressProject[],
+  taskId: string,
+  columnId: string,
+): { ok: true; projectId: string; from: string } | { ok: false; reason: string } {
+  for (const project of projects) {
+    const task = project.tasks.find((t) => t.id === taskId);
+    if (!task) continue;
+    if (task.status === "archived") return { ok: false, reason: "archived task" };
+    if (!project.columns.some((c) => c.id === columnId)) return { ok: false, reason: "column of another project" };
+    return { ok: true, projectId: project.id, from: task.status };
+  }
+  return { ok: false, reason: "unknown task" };
 }
 
 /** All progress numbers for the page, for the tasks that match `filter`. */
@@ -232,7 +305,58 @@ export function lateTasks(items: readonly TaskItem[], limit: number): TaskItem[]
     .slice(0, Math.floor(limit));
 }
 
+/** «Албад» on the TV: the most late first; equal counts keep the order given (Kaneo's). */
+export function mostLateFirst<T extends { overdue: number }>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => b.overdue - a.overdue); // Array#sort is stable
+}
+
+export type Section = "late" | "open" | "done";
+export const sectionOf = (t: TaskItem): Section => (t.done ? "done" : t.overdue ? "late" : "open");
+
+/**
+ * A person's nested rows (`nestSubtasks`) with a section head («Хоцорсон», «Хийгдэж буй», «Дууссан») before each
+ * run of top-level rows of that status; a subtask stays under its parent whatever its own status. No empty heads.
+ */
+export function withSections(rows: readonly NestedRow[]): ({ head: Section } | NestedRow)[] {
+  const out: ({ head: Section } | NestedRow)[] = [];
+  let current: Section | null = null;
+  for (const row of rows) {
+    if (row.depth === 0 && sectionOf(row.task) !== current) {
+      current = sectionOf(row.task);
+      out.push({ head: current });
+    }
+    out.push(row);
+  }
+  return out;
+}
+
 /** People for the TV board: the order given, but «Хариуцагчгүй» always last. */
 export function unassignedLast<T extends { key: string }>(people: readonly T[]): T[] {
   return [...people.filter((p) => p.key !== UNASSIGNED_KEY), ...people.filter((p) => p.key === UNASSIGNED_KEY)];
+}
+
+/** The `/tasks` link for a filter; empty values are left out, so «Бүгд» is just no parameter. */
+export function filterHref({ project, assignee, tv }: { project?: string; assignee?: string; tv?: string }): string {
+  const query = Object.entries({ project, assignee, tv })
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}=${encodeURIComponent(v!)}`)
+    .join("&");
+  return query ? `/tasks?${query}` : "/tasks";
+}
+
+/** Number of identity tones (`--color-tone-1…6` in globals.css). */
+export const TONE_COUNT = 6;
+
+/** A person's avatar tone, 1…TONE_COUNT, always the same for the same key; null for «Хариуцагчгүй». */
+export function toneOf(key: string): number | null {
+  if (key === UNASSIGNED_KEY) return null;
+  let hash = 0;
+  for (const ch of key) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
+  return (hash % TONE_COUNT) + 1;
+}
+
+/** Up to two capital letters for an avatar: «Б.Түвшинжаргал» → «БТ», «Enkhzul.n» → «EN»; nothing → «?». */
+export function initials(name: string): string {
+  const parts = name.split(/[\s._-]+/).filter(Boolean);
+  return parts.slice(0, 2).map((p) => [...p][0].toLocaleUpperCase()).join("") || "?";
 }

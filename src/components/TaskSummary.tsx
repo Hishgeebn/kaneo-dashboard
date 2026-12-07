@@ -1,37 +1,34 @@
 import type { Totals } from "@/lib/tasks-progress";
 import { Card } from "./Card";
-import { ProgressBar } from "./ProgressBar";
+import { StackBar, onTrackOf } from "./tv/StackBar";
 
-/** Totals for the current filter: counts, progress bar and overdue. */
+/** «Ерөнхий явц» for the current filter: % done, the stacked bar, and the three counts. */
 export function TaskSummary({ summary }: { summary: Totals }) {
+  const onTrack = onTrackOf(summary);
+  const counts = [
+    { n: summary.done, label: "дууссан", color: "text-done" },
+    { n: onTrack, label: "хийгдэж буй", color: "text-open" },
+    { n: summary.overdue, label: "хоцорсон", color: "text-late" },
+  ];
   return (
-    <Card className="p-4 sm:p-5">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-800">Ерөнхий явц</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            {summary.done} / {summary.total} ажил дууссан
-          </p>
-        </div>
-        <p className="text-[40px] font-bold leading-none text-slate-800">{summary.percent}%</p>
+    <Card corner className="gap-3 p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-heading text-base font-bold">Ерөнхий явц</h2>
+        <span className="mr-4 text-sm text-ink-muted">{summary.total} ажлаас</span>
       </div>
-      <ProgressBar percent={summary.percent} label="Дууссан ажлын хувь" className="mt-3 h-3" />
-
-      <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Нийт" value={summary.total} tone="text-slate-800" />
-        <Stat label="Дууссан" value={summary.done} tone="text-emerald-700" />
-        <Stat label="Дутуу" value={summary.open} tone="text-[#0B63F6]" />
-        <Stat label="Хугацаа хэтэрсэн" value={summary.overdue} tone={summary.overdue > 0 ? "text-red-600" : "text-slate-500"} />
+      <p className="flex items-end gap-2.5">
+        <span className="font-heading text-[56px] font-extrabold leading-[0.85] tracking-tight">{summary.percent}%</span>
+        <span className="text-[15px] font-bold text-done">дууссан</span>
+      </p>
+      <StackBar done={summary.done} onTrack={onTrack} late={summary.overdue} label="Бүх ажил" className="h-3 gap-0.5" />
+      <dl className="grid grid-cols-3 gap-2">
+        {counts.map((c) => (
+          <div key={c.label} className="flex min-w-0 flex-col">
+            <dt className="order-2 text-[0.875rem] text-ink-muted">{c.label}</dt>
+            <dd className={`order-1 font-heading text-lg font-bold ${c.color}`}>{c.n}</dd>
+          </div>
+        ))}
       </dl>
     </Card>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
-  return (
-    <div className="rounded-2xl bg-slate-50 px-3 py-2.5">
-      <dt className="text-sm font-medium text-slate-500">{label}</dt>
-      <dd className={`mt-0.5 text-[28px] font-bold leading-none ${tone}`}>{value}</dd>
-    </div>
   );
 }

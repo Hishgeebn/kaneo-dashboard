@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import clsx from "clsx";
 import { needsScroll, nextOffset, nextPage } from "@/lib/auto-scroll";
 import { ROTATE_SECONDS, SCROLL_SECONDS_PER_ROW } from "@/lib/timing";
 
 /**
  * Rows (`<li>`) that scroll slowly downward in a loop when they do not fit; a second copy follows the
- * first so the end joins the start. With «reduce motion» they jump page by page instead.
+ * first so the end joins the start. With «reduce motion» they jump page by page instead. While scrolling, the
+ * top and bottom edges fade (.fade-y) so a half-scrolled row fades out instead of looking cut off.
  */
 export function AutoScroll({ children }: { children: React.ReactNode }) {
   const view = useRef<HTMLDivElement>(null);
@@ -56,7 +58,7 @@ export function AutoScroll({ children }: { children: React.ReactNode }) {
   }, [overflow]);
 
   return (
-    <div ref={view} className="min-h-0 flex-1 overflow-hidden">
+    <div ref={view} className={clsx("min-h-0 flex-1 overflow-hidden", overflow && "fade-y")}>
       <div ref={track} className="will-change-transform">
         <ul ref={first}>{children}</ul>
         {overflow && (

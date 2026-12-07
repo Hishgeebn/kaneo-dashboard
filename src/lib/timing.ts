@@ -26,3 +26,6 @@ export const ROTATE_SECONDS = 15;
 
 /** The home page's unresolved list scrolls down by one row this often (seconds per row). */
 export const SCROLL_SECONDS_PER_ROW = 3;
+
+/** Subtask links (one Kaneo call per task) are reused this long; «Шинэчлэх» and webhooks do not reload them. */
+export const RELATIONS_REVALIDATE_SECONDS = 300;

@@ -1,14 +1,15 @@
+"use client";
+
 import Link from "next/link";
-import { Card } from "./Card";
 
 type Option = { key: string; name: string };
 
-const SELECT =
-  "mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 focus:border-[#0B63F6] focus:outline-none focus:ring-2 focus:ring-[#0B63F6]/30";
+const BOX = "flex h-14 min-w-0 flex-col justify-center rounded-[10px] border border-control bg-raised px-3 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30";
+const SELECT = "w-full min-w-0 cursor-pointer truncate bg-transparent text-[15px] font-bold text-ink focus:outline-none";
 
 /**
- * Project and person filters. A plain GET form (works without JavaScript): the choice goes into
- * the URL as ?project=…&assignee=…, so the link can be shared.
+ * Project and person filters: a plain GET form, so the choice goes into the URL as ?project=…&assignee=… (the link
+ * can be shared). Choosing an option applies it at once; without JavaScript the «Шүүх» button does.
  */
 export function TaskFilters({
   projects,
@@ -24,13 +25,14 @@ export function TaskFilters({
   /** Keep the list view (?tv=0) when the filter is applied or cleared. */
   desktop?: boolean;
 }) {
+  const submit = (e: React.ChangeEvent<HTMLSelectElement>) => e.currentTarget.form?.requestSubmit();
   return (
-    <Card className="p-4 sm:p-5">
-      <form method="get" action="/tasks" className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-        {desktop && <input type="hidden" name="tv" value="0" />}
-        <label className="block text-sm font-semibold text-slate-700">
-          Төсөл
-          <select name="project" defaultValue={project} className={SELECT}>
+    <form method="get" action="/tasks" className="flex flex-col gap-2">
+      {desktop && <input type="hidden" name="tv" value="0" />}
+      <div className="grid grid-cols-2 gap-2">
+        <label className={BOX}>
+          <span className="text-[0.875rem] font-semibold text-ink-muted">Төсөл</span>
+          <select name="project" defaultValue={project} onChange={submit} className={SELECT}>
             <option value="">Бүгд</option>
             {projects.map((p) => (
               <option key={p.key} value={p.key}>
@@ -39,9 +41,9 @@ export function TaskFilters({
             ))}
           </select>
         </label>
-        <label className="block text-sm font-semibold text-slate-700">
-          Хариуцагч
-          <select name="assignee" defaultValue={assignee} className={SELECT}>
+        <label className={BOX}>
+          <span className="text-[0.875rem] font-semibold text-ink-muted">Хүн</span>
+          <select name="assignee" defaultValue={assignee} onChange={submit} className={SELECT}>
             <option value="">Бүгд</option>
             {assignees.map((a) => (
               <option key={a.key} value={a.key}>
@@ -50,23 +52,17 @@ export function TaskFilters({
             ))}
           </select>
         </label>
-        <div className="flex items-center gap-2">
-          <button
-            type="submit"
-            className="min-h-11 flex-1 rounded-full bg-[#0B63F6] px-5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0A56D6] sm:flex-none"
-          >
-            Шүүх
-          </button>
-          {(project || assignee) && (
-            <Link
-              href={desktop ? "/tasks?tv=0" : "/tasks"}
-              className="inline-flex min-h-11 items-center rounded-full px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100"
-            >
-              Цэвэрлэх
-            </Link>
-          )}
-        </div>
-      </form>
-    </Card>
+      </div>
+      <noscript>
+        <button type="submit" className="min-h-11 w-full rounded-[10px] bg-brand px-5 text-sm font-semibold text-white">
+          Шүүх
+        </button>
+      </noscript>
+      {(project || assignee) && (
+        <Link href={desktop ? "/tasks?tv=0" : "/tasks"} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-brand underline-offset-4 hover:underline">
+          Шүүлтүүр цэвэрлэх
+        </Link>
+      )}
+    </form>
   );
 }
