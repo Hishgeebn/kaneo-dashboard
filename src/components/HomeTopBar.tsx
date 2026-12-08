@@ -15,7 +15,7 @@ export function HomeTopBar({ data }: { data: Dashboard }) {
     <>
       <UfeBand title="Сургалтын албаны хүсэлтийн тойм" subtitle="Azaa чатботоор ирсэн хүсэлт">
         <div className="flex shrink-0 items-center gap-[1.16em]">
-          <p className="flex items-center gap-[0.55em] text-[1.28em]">
+          <p className="flex items-center gap-[0.55em] text-[1.6em]">
             <LiveStatus />
             <span className="font-medium text-home-on-dark-muted">
               Kaneo {loaded.fetchedAt}
@@ -27,7 +27,7 @@ export function HomeTopBar({ data }: { data: Dashboard }) {
       </UfeBand>
 
       <div className="mt-[0.93em] flex h-[3.25em] shrink-0 items-center justify-between gap-[1.4em]">
-        <p className="flex h-full min-w-0 items-center gap-[0.82em] whitespace-nowrap rounded-[0.9em] bg-home-blue px-[0.9em] text-[1.28em] text-white shadow-home-card">
+        <p className="flex h-full min-w-0 items-center gap-[0.82em] whitespace-nowrap rounded-[0.9em] bg-home-blue px-[0.9em] text-[1.6em] text-white shadow-home-card">
           <span className="font-semibold uppercase tracking-wider">Өнөөдөр</span>
           <span aria-hidden className="h-[1.2em] w-px bg-white/30" />
           <span>
@@ -66,7 +66,7 @@ export function HomeTopBar({ data }: { data: Dashboard }) {
 
 /** A count; `dot` = the old pie legend's status dot with a white ring. */
 const Num = ({ dot, children }: { dot?: string; children: React.ReactNode }) => (
-  <b className="inline-flex items-center gap-[0.35em] text-[1.18em]">
+  <b className="inline-flex items-center gap-[0.35em] text-[1.47em]">
     {dot && <span aria-hidden className={`size-[0.45em] rounded-full ring-[0.1em] ring-white ${dot}`} />}
     {children}
   </b>
@@ -80,7 +80,7 @@ const Warning = ({ title, children }: { title?: string; children: React.ReactNod
   <p
     role="status"
     title={title}
-    className="min-w-0 truncate rounded-full bg-home-warn/20 px-[0.9em] py-[0.25em] text-[1.16em] font-semibold text-home-warn-text ring-1 ring-home-warn/40"
+    className="min-w-0 truncate rounded-full bg-home-warn/20 px-[0.9em] py-[0.25em] text-[1.45em] font-semibold text-home-warn-text ring-1 ring-home-warn/40"
   >
     {children}
   </p>

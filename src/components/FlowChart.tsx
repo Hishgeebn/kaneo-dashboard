@@ -16,8 +16,8 @@ export function FlowChart({ flow, weekly }: { flow: FlowBucket[] | null; weekly:
   return (
     <section className="flex h-[12.76em] shrink-0 flex-col gap-[0.46em] rounded-[1.5em] bg-raised px-[1.39em] py-[1.04em] shadow-home-card">
       <div className="flex items-center justify-between gap-[1em]">
-        <h2 className="text-[1.39em] font-semibold">{weekly ? "7 хоног бүр" : "Өдөр бүр"}</h2>
-        <ul className="flex shrink-0 items-center gap-[1.16em] text-[1.28em] font-medium text-home-muted">
+        <h2 className="text-[1.74em] font-semibold">{weekly ? "7 хоног бүр" : "Өдөр бүр"}</h2>
+        <ul className="flex shrink-0 items-center gap-[1.16em] text-[1.6em] font-medium text-home-muted">
           <li className="flex items-center gap-[0.36em]">
             <span aria-hidden className="size-[0.5em] rounded-full bg-home-ai" />
             ирсэн
@@ -29,7 +29,7 @@ export function FlowChart({ flow, weekly }: { flow: FlowBucket[] | null; weekly:
         </ul>
       </div>
       {!flow || n === 0 ? (
-        <p className="flex min-h-0 flex-1 items-center justify-center text-[1.3em] text-home-muted">Чатботын өдрийн мэдээлэл алга</p>
+        <p className="flex min-h-0 flex-1 items-center justify-center text-[1.62em] text-home-muted">Чатботын өдрийн мэдээлэл алга</p>
       ) : (
         <>
           <div
@@ -44,7 +44,7 @@ export function FlowChart({ flow, weekly }: { flow: FlowBucket[] | null; weekly:
                 {i === peak && p && (
                   <span
                     className={clsx(
-                      "absolute top-0 whitespace-nowrap rounded-full bg-raised px-[0.6em] py-[0.05em] text-[1.16em] font-semibold text-home-ink shadow-home-card ring-1 ring-home-line",
+                      "absolute top-0 whitespace-nowrap rounded-full bg-raised px-[0.6em] py-[0.05em] text-[1.45em] font-semibold text-home-ink shadow-home-card ring-1 ring-home-line",
                       // stays inside the card when the peak is near an edge
                       i < n * 0.2 ? "left-0" : i > n * 0.8 ? "right-0" : "-translate-x-1/2",
                     )}
@@ -56,7 +56,7 @@ export function FlowChart({ flow, weekly }: { flow: FlowBucket[] | null; weekly:
               </div>
             ))}
           </div>
-          <div className="flex justify-between gap-[0.35em] text-[1.16em] text-home-muted">
+          <div className="flex justify-between gap-[0.35em] text-[1.45em] text-home-muted">
             {ticks
               ? ticks.map((i) => <span key={i}>{flow[i].label}</span>)
               : flow.map((b) => (

@@ -127,3 +127,21 @@ test("rejects the label Шийдвэрлэсэн on a tile", () => {
   assert.ok(!tileLabels(read("src/components/HomeHero.tsx")).some((l) => l === "Шийдвэрлэсэн" || l.startsWith("Дундаж")));
   assert.ok(!tileLabels(read("src/components/HomeHero.tsx")).includes("Цуцалсан")); // merged into Татгалзсан
 });
+
+/** Font sizes (em) written as text-[Xem] in a source. */
+const emSizes = (source) => [...source.matchAll(/text-\[([0-9.]+)em\]/g)].map((m) => Number(m[1]));
+const HOME_TEXT = ["HomeHero", "OpenRequests", "DecidedBy", "FlowChart", "Breakdown", "HomeTopBar"];
+
+test("55\" TV: tile numbers are at least 4.5em and no home text is below 1.1em (≈ 19px at 1080p)", () => {
+  assert.ok(emSizes(read("src/components/HomeHero.tsx")).some((s) => s >= 4.5));
+  for (const name of HOME_TEXT) {
+    const small = emSizes(read(`src/components/${name}.tsx`)).filter((s) => s < 1.1);
+    assert.deepEqual(small, [], `${name} has text below 1.1em`);
+  }
+});
+
+test("rejects the earlier small sizes (3.25em tile numbers, 0.9em / 1.16em captions)", () => {
+  const before = '<p className="text-[3.25em]">52</p><p className="text-[1.16em]">одоо</p><span className="text-[0.9em]">#11</span>';
+  assert.ok(!emSizes(before).some((s) => s >= 4.5));
+  assert.ok(emSizes(before).some((s) => s < 1.1));
+});

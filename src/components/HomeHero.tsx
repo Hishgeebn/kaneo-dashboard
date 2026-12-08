@@ -11,7 +11,7 @@ import { heroTiles } from "@/lib/home-charts";
 export function HomeHero({ kpi, open, period }: { kpi: Dashboard["kpi"]; open: number; period: PeriodKey }) {
   const t = heroTiles(kpi, open);
   return (
-    <section aria-label="Үндсэн тоо" className="grid shrink-0 grid-cols-[repeat(4,minmax(0,auto))] gap-[0.93em]">
+    <section aria-label="Үндсэн тоо" className="grid shrink-0 grid-cols-4 gap-[0.93em]">
       <Tile label="Ирсэн" caption={`сүүлийн ${PERIODS[period].label}`} icon={ARRIVED} iconTone="bg-home-blue-soft text-home-blue">
         {t.arrived}
       </Tile>
@@ -55,12 +55,12 @@ function Tile({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-[0.46em] rounded-[1.5em] bg-raised px-[1.25em] py-[1.16em] shadow-home-card">
+      <p title={label} className="truncate text-[1.6em] font-medium text-home-muted">{label}</p>
       <div className="flex items-center justify-between gap-[0.6em]">
-        <p className="truncate text-[1.28em] font-medium text-home-muted">{label}</p>
-        <span className={clsx("flex size-[2.25em] shrink-0 items-center justify-center rounded-full text-[1.1em]", iconTone)}>{icon}</span>
+        <p className={clsx("whitespace-nowrap text-[4.6em] font-bold leading-none tracking-[-0.018em]", tone ?? "text-home-ink")}>{children}</p>
+        <span className={clsx("flex size-[2.25em] shrink-0 items-center justify-center rounded-full text-[1.38em]", iconTone)}>{icon}</span>
       </div>
-      <p className={clsx("whitespace-nowrap text-[3.25em] font-bold leading-none tracking-[-0.018em]", tone ?? "text-home-ink")}>{children}</p>
-      <p title={caption} className="h-[1.25em] truncate text-[1.16em] leading-[1.25] text-home-muted">
+      <p title={caption} className="h-[1.25em] truncate text-[1.45em] leading-[1.25] text-home-muted">
         {caption}
       </p>
     </div>

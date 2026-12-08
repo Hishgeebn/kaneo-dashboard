@@ -21,10 +21,10 @@ export function Breakdown({ data }: { data: Dashboard }) {
             {types.map((t) => (
               <li key={t.label} className="flex flex-col gap-[0.23em]">
                 <div className="flex items-baseline justify-between gap-[0.7em]">
-                  <span title={t.label} className="min-w-0 truncate text-[1.28em] leading-tight">
+                  <span title={t.label} className="min-w-0 truncate text-[1.6em] leading-tight">
                     {t.label}
                   </span>
-                  <b className="shrink-0 text-[1.39em] leading-tight text-home-blue">{t.value}</b>
+                  <b className="shrink-0 text-[1.74em] leading-tight text-home-blue">{t.value}</b>
                 </div>
                 <div aria-hidden className="h-[0.35em] rounded-full bg-home-line">
                   <div className="h-full rounded-full bg-linear-to-r from-home-blue-light to-home-blue" style={{ width: `${(t.value / max) * 100}%` }} />
@@ -43,10 +43,10 @@ export function Breakdown({ data }: { data: Dashboard }) {
           <ul className="flex flex-col gap-[0.8em]">
             {reasons.map((r) => (
               <li key={r.label} className="flex items-center justify-between gap-[0.7em]">
-                <span title={r.label} className="line-clamp-2 min-w-0 text-[1.28em] leading-[1.2]">
+                <span title={r.label} className="line-clamp-2 min-w-0 text-[1.45em] leading-[1.2]">
                   {r.label}
                 </span>
-                <b className="shrink-0 text-[1.62em] leading-none text-late">{r.value}</b>
+                <b className="shrink-0 text-[2.03em] leading-none text-late">{r.value}</b>
               </li>
             ))}
           </ul>
@@ -56,10 +56,10 @@ export function Breakdown({ data }: { data: Dashboard }) {
   );
 }
 
-const Empty = () => <p className="text-[1.28em] text-home-muted">Мэдээлэл алга</p>;
+const Empty = () => <p className="text-[1.6em] text-home-muted">Мэдээлэл алга</p>;
 
 const Title = ({ dot, children }: { dot: string; children: React.ReactNode }) => (
-  <h2 className="flex items-start gap-[0.5em] text-[1.39em] font-semibold leading-tight">
+  <h2 className="flex items-start gap-[0.5em] text-[1.5em] font-semibold leading-tight">
     <span aria-hidden className={`mt-[0.4em] size-[0.4em] shrink-0 rounded-full ${dot}`} />
     {children}
   </h2>
