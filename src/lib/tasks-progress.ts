@@ -196,12 +196,15 @@ export type NestedRow = {
   depth: 0 | 1;
   /** Only on a parent: its subtasks over the whole workspace («2/5 дууссан»). */
   subtasks?: { done: number; total: number };
+  /** A parent from outside the list (e.g. someone else's), shown only to hold the list's subtasks; not counted. */
+  context?: true;
 };
 
 /**
- * `visible` in its own order, but each subtask moved right after its parent (depth 1) when that parent is in
- * `visible` too; otherwise it stays where it was at depth 0. A parent's done/total counts every subtask in `all`.
- * Only reorders: the result has exactly the rows of `visible`.
+ * `visible` in its own order, but each subtask moved right after its parent (depth 1). When that parent is not in
+ * `visible` but is in `all` (another person's main task, another system), the parent is brought in as a `context` row
+ * at the place of its first subtask, so a subtask is never a top-level row. A parent's done/total counts every subtask
+ * in `all`. Every row of `visible` appears exactly once; only context parents are added.
  */
 export function nestSubtasks(visible: readonly TaskItem[], all: readonly TaskItem[], parentOf: Record<string, string>): NestedRow[] {
   const counts = new Map<string, { done: number; total: number }>();
@@ -213,20 +216,36 @@ export function nestSubtasks(visible: readonly TaskItem[], all: readonly TaskIte
   }
 
   const shown = new Set(visible.map((t) => t.id));
+  const byId = new Map(all.map((t) => [t.id, t]));
   // shortcut: one level of nesting, upgrade if teams nest deeper. A child nests only under a parent that is
   // itself top level, so grandchildren and loops stay flat instead of being lost.
   const nests = (id: string) => {
     const parent = parentOf[id];
     return parent !== undefined && shown.has(parent) && !shown.has(parentOf[parent] ?? "");
   };
+  // A subtask whose parent is not listed but exists: it goes under that parent, brought in as a context row.
+  const outside = (t: TaskItem) => {
+    const parent = parentOf[t.id];
+    return parent !== undefined && !shown.has(parent) && byId.has(parent) ? parent : undefined;
+  };
   const children = new Map<string, TaskItem[]>();
-  for (const t of visible) if (nests(t.id)) children.set(parentOf[t.id], [...(children.get(parentOf[t.id]) ?? []), t]);
+  for (const t of visible) {
+    const parent = nests(t.id) ? parentOf[t.id] : outside(t);
+    if (parent !== undefined) children.set(parent, [...(children.get(parent) ?? []), t]);
+  }
 
   const rows: NestedRow[] = [];
+  const pushed = new Set<string>();
+  const push = (parent: TaskItem, context: boolean) => {
+    pushed.add(parent.id);
+    rows.push({ task: parent, depth: 0, subtasks: counts.get(parent.id), ...(context ? { context: true as const } : {}) });
+    for (const c of children.get(parent.id) ?? []) rows.push({ task: c, depth: 1, subtasks: counts.get(c.id) });
+  };
   for (const t of visible) {
     if (nests(t.id)) continue;
-    rows.push({ task: t, depth: 0, subtasks: counts.get(t.id) });
-    for (const c of children.get(t.id) ?? []) rows.push({ task: c, depth: 1, subtasks: counts.get(c.id) });
+    const parent = outside(t);
+    if (parent === undefined) push(t, false);
+    else if (!pushed.has(parent)) push(byId.get(parent)!, true);
   }
   return rows;
 }
@@ -403,7 +422,7 @@ export function dueWords(t: TaskItem, now: Date): { text: string; tone: "late" |
  * A task list's nested rows (`nestSubtasks`) in sections «Хоцорсон», «Хийгдэж буй», «Хийх», «Дууссан», each run
  * after a head with its row count. A parent and its subtasks stay together and go to the most urgent section among
  * them (a to-do parent with late or in-progress subtasks is late / in progress); groups keep their order otherwise.
- * No empty heads.
+ * A context parent (not one of the list's tasks) neither counts nor picks the section. No empty heads.
  */
 export function withSections(rows: readonly NestedRow[]): ({ head: Section; count: number } | NestedRow)[] {
   const groups: NestedRow[][] = [];
@@ -412,13 +431,16 @@ export function withSections(rows: readonly NestedRow[]): ({ head: Section; coun
     else groups.at(-1)!.push(row);
   }
   const ranked = groups
-    .map((group) => ({ group, section: group.map((r) => sectionOf(r.task)).reduce((a, b) => (SECTION_RANK[b] < SECTION_RANK[a] ? b : a)) }))
+    .map((group) => {
+      const own = group.filter((r) => !r.context); // a context parent is not the list's task: no say in section or count
+      return { group, own: own.length, section: own.map((r) => sectionOf(r.task)).reduce((a, b) => (SECTION_RANK[b] < SECTION_RANK[a] ? b : a)) };
+    })
     .sort((a, b) => SECTION_RANK[a.section] - SECTION_RANK[b.section]); // Array#sort is stable
   const out: ({ head: Section; count: number } | NestedRow)[] = [];
-  for (const { group, section } of ranked) {
+  for (const { group, own, section } of ranked) {
     const head = out.findLast((i): i is { head: Section; count: number } => "head" in i);
-    if (head?.head === section) head.count += group.length;
-    else out.push({ head: section, count: group.length });
+    if (head?.head === section) head.count += own;
+    else out.push({ head: section, count: own });
     out.push(...group);
   }
   return out;

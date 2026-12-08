@@ -33,10 +33,11 @@ export function TaskGroupRows({ group: { row, children }, columnsByProject, ...p
 }) {
   const cols = (t: TaskItem) => columnsByProject[t.projectId] ?? [];
   if (children.length === 0) return <TaskRow row={row} columns={cols(row.task)} {...props} />;
+  // A context parent (someone else's main task, shown to hold this list's subtasks) always names its owner.
   const counts = row.subtasks ?? { done: children.filter((c) => c.task.done).length, total: children.length };
   return (
     <SubtaskGroup>
-      <TaskRow row={row} columns={cols(row.task)} toggle={<SubtaskToggle done={counts.done} total={counts.total} tv={props.tv} />} {...props} />
+      <TaskRow row={row} columns={cols(row.task)} toggle={<SubtaskToggle done={counts.done} total={counts.total} tv={props.tv} />} {...props} who={props.who || !!row.context} />
       <SubtaskPanel>
         {children.map((c) => (
           <TaskRow key={c.task.id} row={c} columns={cols(c.task)} {...props} />

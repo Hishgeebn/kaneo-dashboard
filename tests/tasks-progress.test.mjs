@@ -362,11 +362,23 @@ test("nestSubtasks: child follows its parent with depth 1 and parent shows 2/5",
   assert.equal(rows[2].subtasks, undefined);
 });
 
-test("nestSubtasks rejects nesting when parent is not in the visible list", () => {
+test("nestSubtasks: subtasks whose parent is someone else's go under that parent (a context row), never top level", () => {
   const all = toTaskItems(family(), members, NOW);
+  const visible = all.filter((t) => t.assigneeKey === "u-sara"); // c3–c5; their parent p1 is Bat's
+  const rows = nestSubtasks(visible, all, parentOf);
+  assert.deepEqual(rows.map((r) => [r.task.id, r.depth, r.context ?? false]), [["p1", 0, true], ["c3", 1, false], ["c4", 1, false], ["c5", 1, false]]);
+  assert.deepEqual(rows[0].subtasks, { done: 2, total: 5 });
+  // the context parent is shown, not counted: the section heads count Sara's 3 subtasks only
+  const heads = withSections(rows).filter((i) => "head" in i);
+  assert.equal(heads.reduce((n, h) => n + h.count, 0), 3);
+  assert.deepEqual(groupSubtasks(rows).map((g) => [g.row.task.id, g.children.length]), [["p1", 3]]);
+});
+
+test("nestSubtasks rejects inventing a parent that is not on the board (missing parent stays a plain row)", () => {
+  const all = toTaskItems(family(), members, NOW).filter((t) => t.id !== "p1");
   const visible = all.filter((t) => t.assigneeKey === "u-sara");
   const rows = nestSubtasks(visible, all, parentOf);
-  assert.deepEqual(rows.map((r) => [r.task.id, r.depth]), [["c3", 0], ["c4", 0], ["c5", 0]]); // in place, flat
+  assert.deepEqual(rows.map((r) => [r.task.id, r.depth]), [["c3", 0], ["c4", 0], ["c5", 0]]); // no parent to show: in place, flat
   // deeper chains and loops never drop a row: one level only
   const loop = nestSubtasks(all, all, { ...parentOf, p1: "c1", x9: "x9" });
   assert.equal(loop.length, all.length);
