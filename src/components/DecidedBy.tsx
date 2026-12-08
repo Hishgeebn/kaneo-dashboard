@@ -1,28 +1,41 @@
 import type { Dashboard } from "@/lib/dashboard";
-import { decidedShare } from "@/lib/home-charts";
+import type { SplitPart } from "@/lib/home-charts";
+
+/** Ring and dot colour per part: AI light blue, staff UFE blue, closed ones grey, open amber (needs attention). */
+const TONE: Record<SplitPart["key"], { stroke: string; dot: string }> = {
+  ai: { stroke: "stroke-home-ai", dot: "bg-home-ai" },
+  person: { stroke: "stroke-home-blue", dot: "bg-home-blue" },
+  lapsed: { stroke: "stroke-home-muted", dot: "bg-home-muted" },
+  cancelled: { stroke: "stroke-home-grey", dot: "bg-home-grey" },
+  open: { stroke: "stroke-home-warn", dot: "bg-home-warn" },
+};
 
 /**
- * «Хэн шийдсэн бэ?»: the period's final decisions on requests that reached the office, Azaa AI vs a staff member, as
- * a big ring (total in the middle) and two large rows; the rule refusals left out of every tile are named on their own
- * line. Look: the original white card (d9ba140) and chart colours: Azaa AI light blue, Ажилтан UFE blue. It takes the
- * free height of the right column (the weekly chart was removed for it).
+ * «Хүсэлт хэрхэн шийдэгдсэн бэ?»: every request that reached the office by how it ended (requestSplit), as a ring with
+ * the total in the middle (= «Ирсэн») and one row per part with its count. Rule refusals are named on their own line.
+ * Look: the original white card (d9ba140).
  */
 export function DecidedBy({ decided }: { decided: Dashboard["decided"] }) {
-  const share = decided && decidedShare(decided);
-
   return (
-    <section aria-label="Хэн шийдсэн бэ?" className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.5em] bg-raised px-[1.62em] py-[1.39em] shadow-home-card">
-      <h2 className="text-[1.74em] font-semibold">Хэн шийдсэн бэ?</h2>
-      {!share || !decided ? (
+    <section aria-label="Хүсэлт хэрхэн шийдэгдсэн бэ?" className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.5em] bg-raised px-[1.62em] py-[1.39em] shadow-home-card">
+      <h2 className="text-[1.74em] font-semibold">Хүсэлт хэрхэн шийдэгдсэн бэ?</h2>
+      {!decided || decided.total === 0 ? (
         <p className="my-auto text-[1.75em] text-home-muted">Чатботын өгөгдөл алга</p>
       ) : (
         <>
           <div className="flex min-h-0 flex-1 items-center gap-[2em]">
-            <Ring ai={decided.auto} person={decided.person} total={share.total} label={`Azaa AI ${decided.auto} (${share.aiPct}%), Ажилтан ${decided.person} (${share.personPct}%)`} />
-            <div className="flex min-w-0 flex-1 flex-col gap-[1.4em]">
-              <Row dot="bg-home-ai" name="Azaa AI" count={decided.auto} pct={share.aiPct} />
-              <Row dot="bg-home-blue" name="Ажилтан" count={decided.person} pct={share.personPct} />
-            </div>
+            <Ring parts={decided.parts} total={decided.total} />
+            <ul className="flex min-w-0 flex-1 flex-col gap-[0.55em]">
+              {decided.parts.map((p) => (
+                <li key={p.key} className="flex items-baseline justify-between gap-[0.8em]">
+                  <span className="flex min-w-0 items-center gap-[0.45em] text-[1.6em] leading-tight">
+                    <span aria-hidden className={`size-[0.55em] shrink-0 rounded-full ${TONE[p.key].dot}`} />
+                    <span className="truncate">{p.label}</span>
+                  </span>
+                  <b className="shrink-0 text-[2.2em] leading-none">{p.count}</b>
+                </li>
+              ))}
+            </ul>
           </div>
           {decided.ruleRejected > 0 && (
             <p className="text-[1.45em] text-home-muted">Үүнээс гадна Azaa дүрмээр шууд {decided.ruleRejected} хүсэлт татгалзсан</p>
@@ -35,46 +48,29 @@ export function DecidedBy({ decided }: { decided: Dashboard["decided"] }) {
 
 const R = 42; // ring radius in the 100×100 viewBox
 const C = 2 * Math.PI * R;
+const GAP = 1.2; // a thin white cut between parts
 
-/** A two-part ring: Azaa AI light blue from 12 o'clock clockwise, then Ажилтан blue; the decision count in the middle. */
-function Ring({ ai, person, total, label }: { ai: number; person: number; total: number; label: string }) {
-  const aiLen = (ai / (ai + person)) * C;
-  const gap = ai > 0 && person > 0 ? 1.5 : 0; // a thin white cut between the parts
+/** The parts as arcs clockwise from 12 o'clock, the total in the middle. */
+function Ring({ parts, total }: { parts: SplitPart[]; total: number }) {
+  const shown = parts.filter((p) => p.count > 0);
+  // Where each arc starts: the lengths of the arcs before it.
+  const starts = shown.map((_, i) => shown.slice(0, i).reduce((n, p) => n + (p.count / total) * C, 0));
   return (
-    <div role="img" aria-label={label} className="relative aspect-square h-full max-h-[15em] min-h-[8em] shrink-0">
+    <div role="img" aria-label={`${total} хүсэлт: ${shown.map((p) => `${p.label} ${p.count}`).join(", ")}`} className="relative aspect-square h-full max-h-[15em] min-h-[8em] shrink-0">
       <svg viewBox="0 0 100 100" className="size-full -rotate-90" aria-hidden>
         <circle cx="50" cy="50" r={R} fill="none" strokeWidth="13" className="stroke-home-line" />
-        {ai > 0 && (
-          <circle cx="50" cy="50" r={R} fill="none" strokeWidth="13" className="stroke-home-ai" strokeDasharray={`${Math.max(aiLen - gap, 0)} ${C}`} />
-        )}
-        {person > 0 && (
+        {shown.map((p, i) => (
           <circle
-            cx="50" cy="50" r={R} fill="none" strokeWidth="13" className="stroke-home-blue"
-            strokeDasharray={`${Math.max(C - aiLen - gap, 0)} ${C}`}
-            strokeDashoffset={-aiLen}
+            key={p.key} cx="50" cy="50" r={R} fill="none" strokeWidth="13" className={TONE[p.key].stroke}
+            strokeDasharray={`${Math.max((p.count / total) * C - (shown.length > 1 ? GAP : 0), 0.01)} ${C}`}
+            strokeDashoffset={-starts[i]}
           />
-        )}
+        ))}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
         <span className="text-[3.6em] font-extrabold tracking-tight">{total}</span>
-        <span className="mt-[0.3em] text-[1.45em] text-home-muted">шийдвэр</span>
+        <span className="mt-[0.3em] text-[1.45em] text-home-muted">хүсэлт</span>
       </div>
-    </div>
-  );
-}
-
-/** One side of the split: dot + name and count on the left, the big percent on the right. */
-function Row({ dot, name, count, pct }: { dot: string; name: string; count: number; pct: number }) {
-  return (
-    <div className="flex items-center justify-between gap-[1em]">
-      <div className="min-w-0">
-        <b className="flex items-center gap-[0.4em] text-[1.9em] leading-tight">
-          <span aria-hidden className={`size-[0.5em] shrink-0 rounded-full ${dot}`} />
-          {name}
-        </b>
-        <span className="block text-[1.6em] text-home-muted">{count} хүсэлт</span>
-      </div>
-      <span className="shrink-0 text-[4em] font-extrabold leading-none tracking-tight">{pct}%</span>
     </div>
   );
 }

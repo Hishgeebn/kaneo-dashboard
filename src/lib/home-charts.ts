@@ -7,14 +7,6 @@ import type { StudentRequest } from "./kaneo/requests";
 
 const ub = { in: tz("Asia/Ulaanbaatar") };
 
-/** Who made the period's final decisions, in whole percent that add up to 100; null when nothing was decided. */
-export function decidedShare({ auto, person }: { auto: number; person: number }) {
-  const total = auto + person;
-  if (total === 0) return null;
-  const aiPct = Math.round((auto / total) * 100);
-  return { aiPct, personPct: 100 - aiPct, total };
-}
-
 /** Today's (Ulaanbaatar) arrivals and decisions from Kaneo cards; used when the chatbot API is off. */
 export function todayOf(cards: StudentRequest[], now: Date) {
   const day = (d: Date | null) => d !== null && format(d, "yyyy-MM-dd", ub) === format(now, "yyyy-MM-dd", ub);
@@ -72,4 +64,26 @@ export function sumCheck(bot: ChatbotDashboard): string | null {
  */
 export function heroTiles(kpi: { arrived: number; approved: number; rejected: number; cancelled: number | null }, open: number) {
   return { arrived: kpi.arrived, approved: kpi.approved, rejected: kpi.rejected + (kpi.cancelled ?? 0), open };
+}
+
+export type SplitPart = { key: "ai" | "person" | "lapsed" | "cancelled" | "open"; label: string; count: number };
+
+/**
+ * Every request that reached the office, by how it ended: Azaa AI decided, a person decided (staff, a Kaneo card move,
+ * a parent), the parent's consent never came (the system closed it: no one decided), the student cancelled, or still
+ * open (`open`, the open list's total). It adds up to «Ирсэн» (Зөвшөөрсөн + Татгалзсан + Шийдвэрлээгүй). Rule refusals
+ * stay out, as in homeTiles. `decided_by.auto` holds the lapsed ones too (no person), so they move out of Azaa AI.
+ */
+export function requestSplit(bot: ChatbotDashboard, open: number): { parts: SplitPart[]; total: number; ruleRejected: number } {
+  const t = homeTiles(bot);
+  const lapsedCount = bot.rejection_reasons.find((r) => r.code === "consent_lapsed")?.count ?? 0;
+  const lapsed = lapsedCount <= t.ai ? lapsedCount : 0; // shortcut: if the counts disagree, leave them in Azaa AI (sumCheck shows it)
+  const parts: SplitPart[] = [
+    { key: "ai", label: "Azaa AI шийдсэн", count: t.ai - lapsed },
+    { key: "person", label: "Ажилтан шийдсэн", count: t.person },
+    { key: "lapsed", label: "Зөвшөөрөл ирээгүй", count: lapsed },
+    { key: "cancelled", label: "Оюутан цуцалсан", count: t.cancelled },
+    { key: "open", label: "Шийдвэрлээгүй", count: open },
+  ];
+  return { parts, total: parts.reduce((n, p) => n + p.count, 0), ruleRejected: t.ruleRejected };
 }

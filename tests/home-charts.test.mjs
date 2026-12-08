@@ -2,23 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-import { decidedShare, heroTiles, homeTiles, sumCheck, todayOf } from "../src/lib/home-charts.ts";
+import { heroTiles, homeTiles, requestSplit, sumCheck, todayOf } from "../src/lib/home-charts.ts";
 
 /** The real 1-month answer (2026-12-05): 96 arrived, 9 approved, 59 rejected (8 by staff), 7 cancelled. */
 const FEED = JSON.parse(readFileSync(new URL("./chatbot-dashboard.fixture.json", import.meta.url), "utf8"));
 const feed = (over) => ({ ...structuredClone(FEED), ...over });
-
-
-test("decidedShare gives 85/15 for 58/10", () => {
-  assert.deepEqual(decidedShare({ auto: 58, person: 10 }), { aiPct: 85, personPct: 15, total: 68 });
-  const odd = decidedShare({ auto: 1, person: 2 }); // 33.3 / 66.7 still adds up to 100
-  assert.equal(odd.aiPct + odd.personPct, 100);
-});
-
-test("rejects zero decisions: null", () => {
-  assert.equal(decidedShare({ auto: 0, person: 0 }), null);
-});
 
 const NOW = new Date("2026-12-02T04:00:00Z"); // 12:00 in Ulaanbaatar
 const card = (over) => ({ outcome: "open", createdAt: new Date("2026-11-01T00:00:00Z"), closedAt: null, ...over });
@@ -40,10 +28,10 @@ test("rejects yesterday's card", () => {
   assert.deepEqual(todayOf(cards, NOW), { arrived: 0, resolved: 0, rejected: 0 });
 });
 
-test("tiles: approved + rejected equals the decided total shown in «Хэн шийдсэн бэ?»", () => {
+test("tiles: the chatbot totals with rule refusals left out", () => {
   const t = homeTiles(FEED);
   assert.deepEqual(t, { arrived: 45, approved: 9, rejected: 8, staffRejected: 8, ruleRejected: 51, cancelled: 7, ai: 7, person: 10 });
-  assert.equal(t.approved + t.rejected, decidedShare({ auto: t.ai, person: t.person }).total); // 17 шийдвэр
+  assert.equal(t.ai + t.person, t.approved + t.rejected); // 17 шийдвэр
   assert.equal(sumCheck(FEED), null);
 });
 
@@ -107,4 +95,20 @@ test("hero tiles never count rule refusals in Татгалзсан, and a missin
   const t = heroTiles(homeTiles(FEED), FEED.totals.open);
   assert.notEqual(t.rejected, FEED.totals.rejected + FEED.totals.cancelled); // 59 + 7 would include the 51 rule refusals
   assert.equal(heroTiles({ arrived: 5, approved: 2, rejected: 1, cancelled: null }, 2).rejected, 1);
+});
+
+test("request split adds up to Ирсэн: AI + ажилтан + зөвшөөрөл ирээгүй + цуцалсан + шийдвэрлээгүй", () => {
+  const split = requestSplit(FEED, FEED.totals.open);
+  assert.deepEqual(split.parts.map((p) => [p.key, p.count]), [["ai", 6], ["person", 10], ["lapsed", 1], ["cancelled", 7], ["open", 21]]);
+  assert.equal(split.total, homeTiles(FEED).arrived); // 45
+  assert.equal(split.ruleRejected, 51);
+});
+
+test("rejects counting a lapsed consent as an Azaa AI decision, and rule refusals anywhere in the split", () => {
+  const split = requestSplit(FEED, FEED.totals.open);
+  assert.equal(split.parts.find((p) => p.key === "ai").count, homeTiles(FEED).ai - 1); // the 1 lapsed moved out
+  assert.ok(!split.parts.some((p) => p.count === 51));
+  // more lapsed than Azaa AI decisions cannot be right: nothing moves, never a negative count
+  const odd = requestSplit(feed({ rejection_reasons: FEED.rejection_reasons.map((r) => (r.code === "consent_lapsed" ? { ...r, count: 99 } : r)) }), 0);
+  assert.ok(odd.parts.every((p) => p.count >= 0));
 });

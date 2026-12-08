@@ -117,7 +117,7 @@ const tileLabels = (source) => [...source.matchAll(/<Tile label="([^"]+)"/g)].ma
 test("renders Ирсэн, Зөвшөөрсөн, Татгалзсан, Шийдвэрлээгүй and no Дундаж tile", () => {
   assert.deepEqual(tileLabels(read("src/components/HomeHero.tsx")), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Шийдвэрлээгүй"]);
   assert.match(read("src/app/page.tsx"), /<HomeHero kpi=\{data\.kpi\} open=\{data\.open\.total\}/);
-  assert.match(read("src/components/DecidedBy.tsx"), /total=\{share\.total\}/);
+  assert.match(read("src/components/DecidedBy.tsx"), /<Ring parts=\{decided\.parts\} total=\{decided\.total\} \/>/);
 });
 
 test("rejects the label Шийдвэрлэсэн on a tile", () => {
@@ -146,10 +146,11 @@ test("rejects the earlier small sizes (3.25em tile numbers, 0.9em / 1.16em capti
   assert.ok(emSizes(before).some((s) => s < 1.1));
 });
 
-test("«Хэн шийдсэн бэ?» fills the right column with a ring graphic, the decision count in its middle", () => {
+test("«Хүсэлт хэрхэн шийдэгдсэн бэ?» fills the right column with a ring of every request, the total in its middle", () => {
   const card = read("src/components/DecidedBy.tsx");
-  assert.match(card, /<section aria-label="Хэн шийдсэн бэ\?" className="[^"]*\bflex-1\b/);
-  assert.match(card, /<Ring ai=\{decided\.auto\} person=\{decided\.person\} total=\{share\.total\}/);
+  assert.match(card, /<section aria-label="Хүсэлт хэрхэн шийдэгдсэн бэ\?" className="[^"]*\bflex-1\b/);
+  assert.match(card, /<Ring parts=\{decided\.parts\} total=\{decided\.total\} \/>/);
+  assert.match(read("src/lib/dashboard.ts"), /decided: bot && requestSplit\(bot, open\.total\)/); // same open total as the tile
   assert.match(card, /<span className="text-\[3\.6em\][^"]*">\{total\}<\/span>/);
 });
 

@@ -76,6 +76,7 @@
   --color-home-ink: #1e293b; /* text on cards */
   --color-home-muted: #64748b; /* labels on cards */
   --color-home-line: #f1f5f9; /* lines inside a card, empty bar */
+  --color-home-grey: #cbd5e1; /* «Оюутан цуцалсан» in the ring, decorative (never text) */
   --color-home-soft: #f8fafc; /* inner panels */
   --color-home-green-soft: #ecfdf5; /* round icon behind green */
   --color-home-amber-soft: #fffbeb; /* round icon behind amber */

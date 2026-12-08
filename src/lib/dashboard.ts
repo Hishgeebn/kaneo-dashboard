@@ -3,7 +3,7 @@ import { tz } from "@date-fns/tz";
 import { format, isAfter, startOfDay, subDays } from "date-fns";
 import { connection } from "next/server";
 import { getChatbotDashboard } from "@/lib/chatbot/client";
-import { homeTiles, STAFF_REJECTION_CODES, sumCheck, todayOf } from "@/lib/home-charts";
+import { homeTiles, requestSplit, STAFF_REJECTION_CODES, sumCheck, todayOf } from "@/lib/home-charts";
 import { getStudentRequests } from "@/lib/kaneo/requests";
 import { openBoard } from "@/lib/open-requests";
 
@@ -36,6 +36,7 @@ export async function getDashboard(period: PeriodKey) {
   const from = startOfDay(subDays(now, PERIODS[period].days - 1), ub);
   const requests = cards.filter((r) => !isAfter(from, r.createdAt));
   const tiles = bot ? homeTiles(bot) : null;
+  const open = openBoard(cards, bot, now, botCards, testOpenCards); // the current backlog, whatever the period (open-requests.ts)
 
   return {
     period,
@@ -50,8 +51,8 @@ export async function getDashboard(period: PeriodKey) {
       chatbotMismatch: bot ? sumCheck(bot) : null,
     },
     today: bot ? bot.today : todayOf(kaneo, now),
-    /** Final decisions on requests that reached the office: Azaa AI vs a person, plus the rule refusals left out; null without the API. */
-    decided: tiles && { auto: tiles.ai, person: tiles.person, ruleRejected: tiles.ruleRejected },
+    /** Every request that reached the office by how it ended (requestSplit), adding up to «Ирсэн»; null without the API. */
+    decided: bot && requestSplit(bot, open.total),
     /** The four tiles; without the API the cards give arrived / approved (done) / rejected, and no split or cancelled. */
     kpi: tiles ?? {
           arrived: requests.length,
@@ -71,8 +72,7 @@ export async function getDashboard(period: PeriodKey) {
       // Only the rule refusals' reasons: staff rejections are the «Татгалзсан» tile, rule ones are left out of it.
       ...(bot?.rejection_reasons ?? []).filter((r) => !STAFF_REJECTION_CODES.includes(r.code)).map((r) => ({ label: r.label, value: r.count })),
     ]),
-    /** The current backlog, whatever the period (see open-requests.ts). */
-    open: openBoard(cards, bot, now, botCards, testOpenCards),
+    open,
   };
 }
 
