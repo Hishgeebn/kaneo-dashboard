@@ -1,4 +1,5 @@
 import { getDashboard, PERIODS, type PeriodKey } from "@/lib/dashboard";
+import { weeklyFlow } from "@/lib/home-charts";
 import { HomeTopBar } from "@/components/HomeTopBar";
 import { HomeHero } from "@/components/HomeHero";
 import { OpenRequests } from "@/components/OpenRequests";
@@ -24,7 +25,7 @@ export default async function Page({ searchParams }: PageProps<"/">) {
           </div>
           <div className="flex min-h-0 flex-col gap-[1.39em]">
             <DecidedBy decided={data.decided} />
-            <FlowChart flow={data.flow} weekly={data.period === "6m"} />
+            <FlowChart flow={data.flow} weekly={weeklyFlow(data.period)} />
             <Breakdown data={data} />
           </div>
         </section>

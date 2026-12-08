@@ -11,14 +11,17 @@ const DAY_MS = 86_400_000;
 export type FlowBucket = { label: string; arrived: number; decided: number };
 
 /**
- * The chatbot's `daily[]` (Ulaanbaatar days, zero-filled by the backend) as chart bars: one per day
- * for 7d / 1m (label MM/dd), one per Mon–Sun week for 6m (label = the week's Monday). decided = resolved + rejected.
+ * The chatbot's `daily[]` (Ulaanbaatar days, zero-filled by the backend) as chart bars: one per Mon–Sun week for
+ * 1m / 6m (label = the week's Monday; the first week may be partial), one per day for 7d (a week would be a single
+ * bar). decided = resolved + rejected.
  */
+export const weeklyFlow = (period: "7d" | "1m" | "6m") => period !== "7d";
+
 export function flowSeries(daily: ChatbotDashboard["daily"], period: "7d" | "1m" | "6m"): FlowBucket[] {
   const out: FlowBucket[] = [];
   for (const d of daily) {
     const t = Date.parse(`${d.date}T00:00:00Z`); // a calendar day, so plain UTC arithmetic is exact
-    const start = period === "6m" ? t - ((new Date(t).getUTCDay() + 6) % 7) * DAY_MS : t;
+    const start = weeklyFlow(period) ? t - ((new Date(t).getUTCDay() + 6) % 7) * DAY_MS : t;
     const label = new Date(start).toISOString().slice(5, 10).replace("-", "/");
     if (out.at(-1)?.label !== label) out.push({ label, arrived: 0, decided: 0 });
     const bucket = out.at(-1)!;

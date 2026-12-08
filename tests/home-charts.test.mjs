@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { decidedShare, flowSeries, heroTiles, homeTiles, peakIndex, sumCheck, todayOf } from "../src/lib/home-charts.ts";
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+import { decidedShare, flowSeries, heroTiles, weeklyFlow, homeTiles, peakIndex, sumCheck, todayOf } from "../src/lib/home-charts.ts";
 
 /** The real 1-month answer (2026-12-05): 96 arrived, 9 approved, 59 rejected (8 by staff), 7 cancelled. */
 const FEED = JSON.parse(readFileSync(new URL("./chatbot-dashboard.fixture.json", import.meta.url), "utf8"));
@@ -12,16 +13,27 @@ const day = (date, arrived, resolved = 0, rejected = 0) => ({ date, arrived, res
 // Sun 11-29, Mon 11-30, Tue 12-01, Wed 12-02 (Ulaanbaatar calendar days)
 const DAILY = [day("2026-11-29", 2, 1, 0), day("2026-11-30", 3, 0, 2), day("2026-12-01", 0), day("2026-12-02", 5, 1, 1)];
 
-test("buckets 1m by day and 6m by Mon–Sun week", () => {
-  assert.deepEqual(flowSeries(DAILY, "1m").map((b) => b.label), ["11/29", "11/30", "12/01", "12/02"]);
-  assert.deepEqual(flowSeries(DAILY, "7d").length, 4);
-  const weeks = flowSeries(DAILY, "6m");
-  assert.deepEqual(weeks.map((b) => b.label), ["11/23", "11/30"]); // Sunday 11-29 closes the week of Monday 11-23
-  assert.deepEqual(weeks.map((b) => b.arrived), [2, 8]);
+test("buckets 7d by day, and 1m and 6m by Mon–Sun week", () => {
+  assert.deepEqual(flowSeries(DAILY, "7d").map((b) => b.label), ["11/29", "11/30", "12/01", "12/02"]);
+  for (const period of ["1m", "6m"]) {
+    const weeks = flowSeries(DAILY, period);
+    assert.deepEqual(weeks.map((b) => b.label), ["11/23", "11/30"]); // Sunday 11-29 closes the week of Monday 11-23
+    assert.deepEqual(weeks.map((b) => b.arrived), [2, 8]);
+  }
+  assert.deepEqual([weeklyFlow("7d"), weeklyFlow("1m"), weeklyFlow("6m")], [false, true, true]);
+  assert.match(read("src/app/page.tsx"), /weekly=\{weeklyFlow\(data\.period\)\}/);
+});
+
+test("rejects day bars for 1m: no week has more bars than one, and weekly totals equal the daily sums", () => {
+  const days = flowSeries(DAILY, "7d");
+  const weeks = flowSeries(DAILY, "1m");
+  assert.notEqual(weeks.length, days.length);
+  assert.equal(weeks.reduce((s, b) => s + b.arrived, 0), days.reduce((s, b) => s + b.arrived, 0));
+  assert.equal(weeks.reduce((s, b) => s + b.decided, 0), days.reduce((s, b) => s + b.decided, 0));
 });
 
 test("decided equals resolved plus rejected", () => {
-  assert.deepEqual(flowSeries(DAILY, "1m").map((b) => b.decided), [1, 2, 0, 2]);
+  assert.deepEqual(flowSeries(DAILY, "7d").map((b) => b.decided), [1, 2, 0, 2]);
   assert.deepEqual(flowSeries(DAILY, "6m").map((b) => b.decided), [1, 4]);
 });
 
@@ -118,7 +130,7 @@ test("rejects a daily series that over-counts arrivals", () => {
 });
 
 test("peakIndex marks the busiest bucket, the later one on a tie", () => {
-  assert.equal(peakIndex(flowSeries(DAILY, "1m")), 3); // 12/02 with 5 arrived
+  assert.equal(peakIndex(flowSeries(DAILY, "7d")), 3); // 12/02 with 5 arrived
   const tie = [{ label: "a", arrived: 4, decided: 0 }, { label: "b", arrived: 4, decided: 9 }, { label: "c", arrived: 1, decided: 0 }];
   assert.equal(peakIndex(tie), 1);
 });
