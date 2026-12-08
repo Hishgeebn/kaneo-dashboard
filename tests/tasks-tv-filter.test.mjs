@@ -193,13 +193,14 @@ test("rejects a task list that still pages with the Rotator", () => {
 /** A task list that folds subtasks: it renders parent groups (groupSubtasks → TaskGroupRows), never row by row. */
 const foldsSubtasks = (source) => /groupSubtasks(?:<never>)?\(/.test(source) && /<TaskGroupRows\b/.test(source) && !/<TaskRow\b/.test(source);
 
-test("subtasks are folded under their parent: closed at first, opened by «done/total дэд ажил»", () => {
+test("subtasks sit under their parent: open at first (every task shown), folded by «done/total дэд ажил»", () => {
   for (const file of ["src/components/tv/TvPersonTasks.tsx", "src/components/AssigneeCards.tsx"]) assert.equal(foldsSubtasks(read(file)), true, file);
   const row = read("src/components/TaskRow.tsx");
   // the subtasks go inside the panel, the toggle into the parent row
   assert.match(row, /<SubtaskGroup>\s*<TaskRow row=\{row\} [^>]*toggle=\{<SubtaskToggle done=\{counts\.done\} total=\{counts\.total\}[^>]*\/>\}[^>]*\/>\s*<SubtaskPanel>\s*\{children\.map\(/);
   const fold = read("src/components/Subtasks.tsx");
-  assert.match(fold, /const \[open, setOpen\] = useState\(false\)/); // collapsed by default
+  assert.match(fold, /const \[open, setOpen\] = useState\(true\)/); // main and subtasks all shown at first
+  assert.doesNotMatch(fold, /useState\(false\)/); // must-fail: never starts folded
   assert.match(fold, /<button\s+type="button"\s+aria-expanded=\{ctx\.open\}\s+aria-controls=\{ctx\.id\}/); // Enter / Space, screen readers
   assert.match(fold, /\{done\}\/\{total\} дэд ажил/);
   assert.match(fold, /<li id=\{ctx\?\.id\} hidden=\{!ctx\?\.open\}>/);

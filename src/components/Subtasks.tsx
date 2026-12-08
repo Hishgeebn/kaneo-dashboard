@@ -5,9 +5,9 @@ import clsx from "clsx";
 
 const Open = createContext<{ open: boolean; toggle: () => void; id: string } | null>(null);
 
-/** One parent and its folded subtasks: the toggle (in the parent's row) and the panel share this open state. Closed at first. */
+/** One parent and its subtasks: the toggle (in the parent's row) and the panel share this open state. Open at first (every task in view); the toggle folds them. */
 export function SubtaskGroup({ children }: { children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const id = useId();
   return <Open.Provider value={{ open, toggle: () => setOpen((o) => !o), id }}>{children}</Open.Provider>;
 }
@@ -53,7 +53,7 @@ export function SubtaskToggle({ done, total, tv = false }: { done: number; total
   );
 }
 
-/** The folded subtasks: a list item holding their own list, hidden until the toggle opens it. */
+/** The subtasks: a list item holding their own list, shown until the toggle folds it. */
 export function SubtaskPanel({ children }: { children: React.ReactNode }) {
   const ctx = useContext(Open);
   return (
