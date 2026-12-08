@@ -28,7 +28,7 @@ const HOME_FILES = [
   "src/app/page.tsx",
   "src/app/loading.tsx",
   "src/app/error.tsx",
-  ...["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "FlowChart", "Breakdown"].map((n) => `src/components/${n}.tsx`),
+  ...["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown"].map((n) => `src/components/${n}.tsx`),
 ];
 const TASKS_FILES = [
   "src/app/tasks/page.tsx",
@@ -96,7 +96,7 @@ test("board components use colour tokens only, no loose hex", () => {
 
 test("home page keeps its layout and widgets", () => {
   const page = read("src/app/page.tsx");
-  assert.deepEqual(widgetsInOrder(page), ["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "FlowChart", "Breakdown"]);
+  assert.deepEqual(widgetsInOrder(page), ["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown"]);
   assert.match(page, /grid-cols-\[1040fr_744fr\]/);
   assert.match(page, /\bpx-tv-side py-tv-top\b/);
 });
@@ -136,8 +136,8 @@ test("rejects a loose hex colour in a component", () => {
 
 test("rejects a home page that swaps the widgets for the old KpiGrid / WeeklyChart / DayCalendar or drops one", () => {
   const old = "<Header data={data} /><KpiGrid kpi={data.kpi} /><WeeklyChart /><OpenRequests items={data.open} /><DayCalendar /><Breakdown data={data} />";
-  assert.notDeepEqual(widgetsInOrder(old), ["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "FlowChart", "Breakdown"]);
+  assert.notDeepEqual(widgetsInOrder(old), ["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown"]);
   assert.notDeepEqual(widgetsInOrder("<HomeTopBar /><HomeHero /><OpenRequests /><FlowChart /><Breakdown />"), [
-    "HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "FlowChart", "Breakdown",
+    "HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown",
   ]);
 });

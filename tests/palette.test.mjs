@@ -84,7 +84,7 @@ test("rejects a text token below 4.5:1", () => {
 
 const TV_FILES = [
   "src/app/page.tsx",
-  ...["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown", "FlowChart", "RefreshButton", "LiveStatus", "UfeBand", "Segmented", "Card"].map(
+  ...["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown", "RefreshButton", "LiveStatus", "UfeBand", "Segmented", "Card"].map(
     (n) => `src/components/${n}.tsx`,
   ),
   ...["Avatar", "PersonMenu", "Rotator", "StackBar", "TvFilterBar", "TvHero", "TvLanes", "TvLate", "TvPeople", "TvPersonTasks", "TvShell", "TvTopBar", "TvSystems"].map(

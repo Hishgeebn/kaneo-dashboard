@@ -6,30 +6,6 @@ import type { ChatbotDashboard } from "./chatbot/schema";
 import type { StudentRequest } from "./kaneo/requests";
 
 const ub = { in: tz("Asia/Ulaanbaatar") };
-const DAY_MS = 86_400_000;
-
-export type FlowBucket = { label: string; arrived: number; decided: number };
-
-/**
- * The chatbot's `daily[]` (Ulaanbaatar days, zero-filled by the backend) as chart bars: one per Mon–Sun week for
- * 1m / 6m (label = the week's Monday; the first week may be partial), one per day for 7d (a week would be a single
- * bar). decided = resolved + rejected.
- */
-export const weeklyFlow = (period: "7d" | "1m" | "6m") => period !== "7d";
-
-export function flowSeries(daily: ChatbotDashboard["daily"], period: "7d" | "1m" | "6m"): FlowBucket[] {
-  const out: FlowBucket[] = [];
-  for (const d of daily) {
-    const t = Date.parse(`${d.date}T00:00:00Z`); // a calendar day, so plain UTC arithmetic is exact
-    const start = weeklyFlow(period) ? t - ((new Date(t).getUTCDay() + 6) % 7) * DAY_MS : t;
-    const label = new Date(start).toISOString().slice(5, 10).replace("-", "/");
-    if (out.at(-1)?.label !== label) out.push({ label, arrived: 0, decided: 0 });
-    const bucket = out.at(-1)!;
-    bucket.arrived += d.arrived;
-    bucket.decided += d.resolved + d.rejected;
-  }
-  return out;
-}
 
 /** Who made the period's final decisions, in whole percent that add up to 100; null when nothing was decided. */
 export function decidedShare({ auto, person }: { auto: number; person: number }) {
@@ -87,15 +63,6 @@ export function sumCheck(bot: ChatbotDashboard): string | null {
   ];
   const bad = checks.find(([ok]) => !ok);
   return bad ? `Чатботын тоо зөрж байна: ${bad[1]}` : null;
-}
-
-/** The bucket with the most arrivals (the later one on a tie), for the chart's dark label; -1 when nothing arrived. */
-export function peakIndex(flow: readonly FlowBucket[]): number {
-  let peak = -1;
-  flow.forEach((b, i) => {
-    if (b.arrived > 0 && b.arrived >= (flow[peak]?.arrived ?? 0)) peak = i;
-  });
-  return peak;
 }
 
 /**

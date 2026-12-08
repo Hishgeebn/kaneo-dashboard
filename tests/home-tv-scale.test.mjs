@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 const HOME_FILES = [
   "src/app/page.tsx",
-  ...["HomeTopBar", "HomeHero", "OpenRequests", "AutoScroll", "DecidedBy", "Breakdown", "FlowChart", "RefreshButton", "LiveStatus", "UfeBand", "Segmented"].map(
+  ...["HomeTopBar", "HomeHero", "OpenRequests", "AutoScroll", "DecidedBy", "Breakdown", "RefreshButton", "LiveStatus", "UfeBand", "Segmented"].map(
     (name) => `src/components/${name}.tsx`,
   ),
 ];
@@ -117,7 +117,7 @@ const tileLabels = (source) => [...source.matchAll(/<Tile label="([^"]+)"/g)].ma
 test("renders Ирсэн, Зөвшөөрсөн, Татгалзсан, Шийдвэрлээгүй and no Дундаж tile", () => {
   assert.deepEqual(tileLabels(read("src/components/HomeHero.tsx")), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Шийдвэрлээгүй"]);
   assert.match(read("src/app/page.tsx"), /<HomeHero kpi=\{data\.kpi\} open=\{data\.open\.total\}/);
-  assert.match(read("src/components/DecidedBy.tsx"), /\{share\.total\} шийдвэр/);
+  assert.match(read("src/components/DecidedBy.tsx"), /total=\{share\.total\}/);
 });
 
 test("rejects the label Шийдвэрлэсэн on a tile", () => {
@@ -130,7 +130,7 @@ test("rejects the label Шийдвэрлэсэн on a tile", () => {
 
 /** Font sizes (em) written as text-[Xem] in a source. */
 const emSizes = (source) => [...source.matchAll(/text-\[([0-9.]+)em\]/g)].map((m) => Number(m[1]));
-const HOME_TEXT = ["HomeHero", "OpenRequests", "DecidedBy", "FlowChart", "Breakdown", "HomeTopBar"];
+const HOME_TEXT = ["HomeHero", "OpenRequests", "DecidedBy", "Breakdown", "HomeTopBar"];
 
 test("55\" TV: tile numbers are at least 4.5em and no home text is below 1.1em (≈ 19px at 1080p)", () => {
   assert.ok(emSizes(read("src/components/HomeHero.tsx")).some((s) => s >= 4.5));
@@ -144,4 +144,16 @@ test("rejects the earlier small sizes (3.25em tile numbers, 0.9em / 1.16em capti
   const before = '<p className="text-[3.25em]">52</p><p className="text-[1.16em]">одоо</p><span className="text-[0.9em]">#11</span>';
   assert.ok(!emSizes(before).some((s) => s >= 4.5));
   assert.ok(emSizes(before).some((s) => s < 1.1));
+});
+
+test("«Хэн шийдсэн бэ?» fills the right column with a ring graphic, the decision count in its middle", () => {
+  const card = read("src/components/DecidedBy.tsx");
+  assert.match(card, /<section aria-label="Хэн шийдсэн бэ\?" className="[^"]*\bflex-1\b/);
+  assert.match(card, /<Ring ai=\{decided\.auto\} person=\{decided\.person\} total=\{share\.total\}/);
+  assert.match(card, /<span className="text-\[3\.6em\][^"]*">\{total\}<\/span>/);
+});
+
+test("rejects the weekly chart on home: no FlowChart in the page and its file is gone", () => {
+  assert.doesNotMatch(read("src/app/page.tsx"), /FlowChart/);
+  assert.throws(() => read("src/components/FlowChart.tsx"));
 });
