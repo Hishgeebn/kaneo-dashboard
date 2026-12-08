@@ -94,3 +94,12 @@ export function peakIndex(flow: readonly FlowBucket[]): number {
   });
   return peak;
 }
+
+/**
+ * The four home tiles as people read them: Ирсэн = Зөвшөөрсөн + Татгалзсан + Шийдвэрлээгүй. «Татгалзсан» joins the
+ * staff refusals and the cancellations (both ended without approval); rule refusals stay out, as in homeTiles.
+ * `open` is the backlog shown in the open list. Without the chatbot API `cancelled` is null and counts as 0.
+ */
+export function heroTiles(kpi: { arrived: number; approved: number; rejected: number; cancelled: number | null }, open: number) {
+  return { arrived: kpi.arrived, approved: kpi.approved, rejected: kpi.rejected + (kpi.cancelled ?? 0), open };
+}

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { decidedShare, flowSeries, homeTiles, peakIndex, sumCheck, todayOf } from "../src/lib/home-charts.ts";
+import { decidedShare, flowSeries, heroTiles, homeTiles, peakIndex, sumCheck, todayOf } from "../src/lib/home-charts.ts";
 
 /** The real 1-month answer (2026-12-05): 96 arrived, 9 approved, 59 rejected (8 by staff), 7 cancelled. */
 const FEED = JSON.parse(readFileSync(new URL("./chatbot-dashboard.fixture.json", import.meta.url), "utf8"));
@@ -126,4 +126,16 @@ test("peakIndex marks the busiest bucket, the later one on a tie", () => {
 test("rejects an empty or all-zero series: peakIndex is -1 (no label)", () => {
   assert.equal(peakIndex([]), -1);
   assert.equal(peakIndex(flowSeries([day("2026-12-01", 0)], "1m")), -1);
+});
+
+test("hero tiles: Татгалзсан = staff refusals + cancellations, and Ирсэн = Зөвшөөрсөн + Татгалзсан + Шийдвэрлээгүй", () => {
+  const t = heroTiles(homeTiles(FEED), FEED.totals.open);
+  assert.deepEqual(t, { arrived: 45, approved: 9, rejected: 15, open: 21 }); // 8 by staff + 7 cancelled
+  assert.equal(t.approved + t.rejected + t.open, t.arrived);
+});
+
+test("hero tiles never count rule refusals in Татгалзсан, and a missing cancelled count adds nothing", () => {
+  const t = heroTiles(homeTiles(FEED), FEED.totals.open);
+  assert.notEqual(t.rejected, FEED.totals.rejected + FEED.totals.cancelled); // 59 + 7 would include the 51 rule refusals
+  assert.equal(heroTiles({ arrived: 5, approved: 2, rejected: 1, cancelled: null }, 2).rejected, 1);
 });

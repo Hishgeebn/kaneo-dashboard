@@ -114,14 +114,16 @@ test("rejects a header that still links source=app", () => {
 /** The tile labels in a HomeHero source, in order. */
 const tileLabels = (source) => [...source.matchAll(/<Tile label="([^"]+)"/g)].map((m) => m[1]);
 
-test("renders Зөвшөөрсөн, Татгалзсан, Цуцалсан and no Дундаж tile", () => {
-  assert.deepEqual(tileLabels(read("src/components/HomeHero.tsx")), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Цуцалсан"]);
+test("renders Ирсэн, Зөвшөөрсөн, Татгалзсан, Шийдвэрлээгүй and no Дундаж tile", () => {
+  assert.deepEqual(tileLabels(read("src/components/HomeHero.tsx")), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Шийдвэрлээгүй"]);
+  assert.match(read("src/app/page.tsx"), /<HomeHero kpi=\{data\.kpi\} open=\{data\.open\.total\}/);
   assert.match(read("src/components/DecidedBy.tsx"), /\{share\.total\} шийдвэр/);
 });
 
 test("rejects the label Шийдвэрлэсэн on a tile", () => {
   const old = '<Tile label="Ирсэн">1</Tile><Tile label="Шийдвэрлэсэн">2</Tile><Tile label="Дундаж хугацаа">3</Tile>';
-  assert.notDeepEqual(tileLabels(old), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Цуцалсан"]);
+  assert.notDeepEqual(tileLabels(old), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Шийдвэрлээгүй"]);
   assert.ok(tileLabels(old).includes("Шийдвэрлэсэн"));
   assert.ok(!tileLabels(read("src/components/HomeHero.tsx")).some((l) => l === "Шийдвэрлэсэн" || l.startsWith("Дундаж")));
+  assert.ok(!tileLabels(read("src/components/HomeHero.tsx")).includes("Цуцалсан")); // merged into Татгалзсан
 });
