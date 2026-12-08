@@ -5,6 +5,8 @@ import { tz } from "@date-fns/tz";
 import { env } from "@/lib/env";
 import { getSubtaskParents, getWorkspaceTasks } from "@/lib/kaneo/tasks";
 import {
+  taskGroup,
+  tasksOfSystem,
   assigneeOptions,
   buildTaskProgress,
   filterHref,
@@ -31,6 +33,7 @@ import { TvLate } from "@/components/tv/TvLate";
 import { TvPeople } from "@/components/tv/TvPeople";
 import { TvPersonTasks } from "@/components/tv/TvPersonTasks";
 import { TvShell } from "@/components/tv/TvShell";
+import { TvSystems } from "@/components/tv/TvSystems";
 import { TvTopBar } from "@/components/tv/TvTopBar";
 import { TasksShell } from "./TasksShell";
 
@@ -87,13 +90,17 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
   const columnsByProject = Object.fromEntries(projects.map((p) => [p.id, p.columns.map(({ id, name }) => ({ id, name }))]));
   const empty = progress.summary.total === 0;
   const late = lateTasks(progress.byAssignee.flatMap((p) => p.openTasks), 6);
+  // ?system=: that system's tasks (within the chosen project and person), shown as one list.
+  const systemTasks = chosenSystem
+    ? taskGroup(chosenSystem.key, chosenSystem.name, tasksOfSystem(all.filter((t) => !projectId || t.projectId === projectId), chosenSystem.key, assignee))
+    : null;
   const emptyText =
     projectId || assignee || system
       ? "Сонгосон шүүлтүүрт таарах ажил олдсонгүй. Шүүлтүүрийг цэвэрлэж бүх ажлыг харна уу."
       : "Энэ ажлын талбарт одоогоор ажил алга байна.";
 
   if (!desktop) {
-    // The filter row (project chips, person menu) and the rows of «Албад» / «Системүүд» / «Хүмүүс» are links; the band
+    // The filter row (project chips, person menu), the rows of «Албад» / «Хүмүүс» and the «Системүүд» tiles are links; the head
     // names what is chosen.
     const named = unassignedLast(progress.byAssignee).filter((p) => p.key !== UNASSIGNED_KEY); // people with tasks, as in «Хүмүүс»
     const one = assignee ? progress.byAssignee.find((p) => p.key === assignee) : undefined;
@@ -120,18 +127,30 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
           system={system}
         />
         <div className="mt-[1.62em] flex min-h-0 flex-1 flex-col">
-          {empty ? (
+          {systemTasks && chosenSystem ? (
+            // A system shows its own tasks (only the chosen person's, if one is chosen), like a person does.
+            <TvPersonTasks
+              person={systemTasks}
+              all={all}
+              parentOf={parentOf}
+              columnsByProject={columnsByProject}
+              now={now}
+              system={{ name: chosenSystem.name, personName: person?.name, clearHref: "/tasks" }}
+            />
+          ) : empty ? (
             <TvMessage title="Ажил алга">{emptyText}</TvMessage>
           ) : one ? (
-            <TvPersonTasks person={one} all={all} parentOf={parentOf} columnsByProject={columnsByProject} />
+            <TvPersonTasks person={one} all={all} parentOf={parentOf} columnsByProject={columnsByProject} now={now} />
           ) : (
-            <div className="grid min-h-0 flex-1 grid-cols-[520fr_580fr_660fr] gap-[1.39em] [&>*]:min-w-0">
-              <div className="flex min-h-0 flex-col gap-[1.39em]">
+            // «Системүүд» is the strip under «Албад» and «Хүмүүс», as tall as its tiles need (every system at once).
+            <div className="grid min-h-0 flex-1 grid-cols-[520fr_580fr_660fr] grid-rows-[minmax(0,1fr)_auto] gap-[1.39em] [&>*]:min-w-0">
+              <div className="row-span-2 flex min-h-0 flex-col gap-[1.39em]">
                 <TvHero summary={progress.summary} />
                 <TvLate tasks={late} />
               </div>
-              <TvLanes projects={progress.byProject} systems={progress.bySystem} project={projectId} system={system} />
+              <TvLanes projects={progress.byProject} system={system} />
               <TvPeople people={progress.byAssignee} project={projectId} system={system} />
+              <TvSystems systems={progress.bySystem} project={projectId} system={system} className="col-span-2" />
             </div>
           )}
         </div>
@@ -151,7 +170,13 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
         systemName={chosenSystem?.name}
         desktop
       />
-      {empty ? (
+      {systemTasks && chosenSystem ? (
+        systemTasks.total === 0 ? (
+          <Message title="Энэ системд ажил алга">Шүүлтүүрийг цэвэрлээд бүх ажлыг харна уу.</Message>
+        ) : (
+          <AssigneeCards people={[systemTasks]} now={now} all={all} parentOf={parentOf} columnsByProject={columnsByProject} system />
+        )
+      ) : empty ? (
         <Message title="Ажил алга">{emptyText}</Message>
       ) : (
         <>
@@ -169,11 +194,11 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
           <AssigneeCards people={progress.byAssignee} now={now} all={all} parentOf={parentOf} columnsByProject={columnsByProject} />
         </>
       )}
-      <nav aria-label="Хуудас" className="flex flex-wrap justify-center gap-2 pt-2">
-        <Link href="/" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-brand underline-offset-4 hover:underline">
+      <nav aria-label="Хуудас" className="flex flex-wrap justify-center gap-2 self-center rounded-full bg-raised px-2 shadow-home-card">
+        <Link href="/" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-home-blue underline-offset-4 hover:underline">
           Хүсэлтийн тойм
         </Link>
-        <Link href="/tasks" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-brand underline-offset-4 hover:underline">
+        <Link href="/tasks" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-home-blue underline-offset-4 hover:underline">
           Дэлгэцийн харагдац
         </Link>
       </nav>
@@ -184,8 +209,8 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
 function Message({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Card className="p-6 text-center">
-      <h2 className="font-heading text-lg font-bold">{title}</h2>
-      <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">{children}</p>
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm text-home-muted">{children}</p>
     </Card>
   );
 }
@@ -194,8 +219,8 @@ function Message({ title, children }: { title: string; children: React.ReactNode
 function TvMessage({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center text-center">
-      <h2 className="text-[3em] font-extrabold leading-tight">{title}</h2>
-      <p className="mt-[0.5em] max-w-[34em] text-[1.5em] font-medium leading-snug text-ink-muted">{children}</p>
+      <h2 className="text-[3em] font-bold leading-tight text-white">{title}</h2>
+      <p className="mt-[0.5em] max-w-[34em] text-[1.5em] font-medium leading-snug text-home-on-dark-muted">{children}</p>
     </div>
   );
 }

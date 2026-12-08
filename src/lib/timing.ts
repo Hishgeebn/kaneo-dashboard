@@ -27,5 +27,11 @@ export const ROTATE_SECONDS = 15;
 /** The home page's unresolved list scrolls down by one row this often (seconds per row). */
 export const SCROLL_SECONDS_PER_ROW = 3;
 
+/** A hand-scrollable list (a person's / system's tasks on /tasks) waits this long after someone scrolls it, then moves again. */
+export const SCROLL_IDLE_MS = 6_000;
+
+/** …and rests this long at the bottom before going back to the top, and at the top before sliding down again. */
+export const SCROLL_END_PAUSE_MS = 4_000;
+
 /** Subtask links (one Kaneo call per task) are reused this long; «Шинэчлэх» and webhooks do not reload them. */
 export const RELATIONS_REVALIDATE_SECONDS = 300;

@@ -119,9 +119,9 @@ function totals(items: TaskItem[]): Totals {
 const byDue = (a: TaskItem, b: TaskItem) =>
   (a.dueDate?.getTime() ?? Infinity) - (b.dueDate?.getTime() ?? Infinity);
 
-/** Open work: overdue first, then the nearest due date, tasks without a date last. */
+/** Open work: overdue first, then in progress, then to do (sectionOf); within each the nearest due date, undated last. */
 function openOrder(a: TaskItem, b: TaskItem) {
-  return Number(b.overdue) - Number(a.overdue) || byDue(a, b) || (b.number ?? 0) - (a.number ?? 0);
+  return SECTION_RANK[sectionOf(a)] - SECTION_RANK[sectionOf(b)] || byDue(a, b) || (b.number ?? 0) - (a.number ?? 0);
 }
 
 function doneOrder(a: TaskItem, b: TaskItem) {
@@ -272,16 +272,31 @@ export function buildTaskProgress(
   for (const t of items) people.set(t.assigneeKey, [...(people.get(t.assigneeKey) ?? []), t]);
 
   const byAssignee = [...people.entries()]
-    .map(([key, list]): AssigneeProgress => ({
-      key,
-      name: list[0].assigneeName,
-      ...totals(list),
-      openTasks: list.filter((t) => !t.done).sort(openOrder),
-      doneTasks: list.filter((t) => t.done).sort(doneOrder),
-    }))
+    .map(([key, list]) => taskGroup(key, list[0].assigneeName, list))
     .sort((a, b) => b.open - a.open || b.total - a.total || a.name.localeCompare(b.name));
 
   return { summary: totals(items), byProject, bySystem: bySystem(items), byAssignee };
+}
+
+/** A person's (or a system's) tasks with their counts: open work first (late, then nearest due), then done. */
+export function taskGroup(key: string, name: string, list: readonly TaskItem[]): AssigneeProgress {
+  return {
+    key,
+    name,
+    ...totals([...list]),
+    openTasks: list.filter((t) => !t.done).sort(openOrder),
+    doneTasks: list.filter((t) => t.done).sort(doneOrder),
+  };
+}
+
+/**
+ * The tasks of one system (`?system=`): those carrying that label, or for NO_SYSTEM_KEY those with no label at all;
+ * only one person's when `assignee` is given. A key that is no label gives an empty list (never other labels' tasks).
+ */
+export function tasksOfSystem(items: readonly TaskItem[], system: string, assignee?: string | null): TaskItem[] {
+  return items.filter(
+    (t) => (system === NO_SYSTEM_KEY ? t.labels.length === 0 : t.labels.includes(system)) && (!assignee || t.assigneeKey === assignee),
+  );
 }
 
 /**
@@ -351,22 +366,58 @@ export function mostLateFirst<T extends { overdue: number }>(rows: readonly T[])
   return [...rows].sort((a, b) => b.overdue - a.overdue); // Array#sort is stable
 }
 
-export type Section = "late" | "open" | "done";
-export const sectionOf = (t: TaskItem): Section => (t.done ? "done" : t.overdue ? "late" : "open");
+/**
+ * The task's board column as a status pill: done = a final column (`isFinal`), then Kaneo's standard slugs
+ * «in-review» (хянаж байна) and «in-progress» (хийгдэж байна); any other open column is to do. Lateness is not a column.
+ */
+export type ColumnStage = "done" | "review" | "doing" | "todo";
+export const columnStage = (t: TaskItem): ColumnStage =>
+  t.done ? "done" : t.columnId === "in-review" ? "review" : t.columnId === "in-progress" ? "doing" : "todo";
+
+/** A task list's groups, in this order: late (open past due), in progress (incl. review), to do, done. */
+export type Section = "late" | "open" | "todo" | "done";
+const SECTION_RANK: Record<Section, number> = { late: 0, open: 1, todo: 2, done: 3 };
+export function sectionOf(t: TaskItem): Section {
+  if (t.done) return "done"; // a finished task is never late, whatever its date
+  if (t.overdue) return "late";
+  return columnStage(t) === "todo" ? "todo" : "open";
+}
 
 /**
- * A person's nested rows (`nestSubtasks`) with a section head («Хоцорсон», «Хийгдэж буй», «Дууссан») before each
- * run of top-level rows of that status; a subtask stays under its parent whatever its own status. No empty heads.
+ * The due date in plain words for a task row: «3 хоног хоцорсон» (late), «Өнөөдөр дуусна» / «2 хоног үлдсэн» within
+ * DUE_SOON_HOURS (soon), «9 хоног үлдсэн», «Хугацаагүй» without a date; a done task shows its date («Хугацаа 12/08»).
+ * Days are Ulaanbaatar calendar days.
  */
-export function withSections(rows: readonly NestedRow[]): ({ head: Section } | NestedRow)[] {
-  const out: ({ head: Section } | NestedRow)[] = [];
-  let current: Section | null = null;
+export function dueWords(t: TaskItem, now: Date): { text: string; tone: "late" | "soon" | "normal" | "none" } {
+  if (!t.dueDate) return { text: "Хугацаагүй", tone: "none" };
+  if (t.done) return { text: `Хугацаа ${new Date(t.dueDate.getTime() + UB_OFFSET_MS).toISOString().slice(5, 10).replace("-", "/")}`, tone: "none" };
+  if (t.overdue) return { text: `${t.daysLate} хоног хоцорсон`, tone: "late" };
+  const left = ubDay(t.dueDate.getTime()) - ubDay(now.getTime());
+  if (left <= 0) return { text: "Өнөөдөр дуусна", tone: "soon" };
+  return { text: `${left} хоног үлдсэн`, tone: t.dueSoon ? "soon" : "normal" };
+}
+
+/**
+ * A task list's nested rows (`nestSubtasks`) in sections «Хоцорсон», «Хийгдэж буй», «Хийх», «Дууссан», each run
+ * after a head with its row count. A parent and its subtasks stay together and go to the most urgent section among
+ * them (a to-do parent with late or in-progress subtasks is late / in progress); groups keep their order otherwise.
+ * No empty heads.
+ */
+export function withSections(rows: readonly NestedRow[]): ({ head: Section; count: number } | NestedRow)[] {
+  const groups: NestedRow[][] = [];
   for (const row of rows) {
-    if (row.depth === 0 && sectionOf(row.task) !== current) {
-      current = sectionOf(row.task);
-      out.push({ head: current });
-    }
-    out.push(row);
+    if (row.depth === 0 || groups.length === 0) groups.push([row]);
+    else groups.at(-1)!.push(row);
+  }
+  const ranked = groups
+    .map((group) => ({ group, section: group.map((r) => sectionOf(r.task)).reduce((a, b) => (SECTION_RANK[b] < SECTION_RANK[a] ? b : a)) }))
+    .sort((a, b) => SECTION_RANK[a.section] - SECTION_RANK[b.section]); // Array#sort is stable
+  const out: ({ head: Section; count: number } | NestedRow)[] = [];
+  for (const { group, section } of ranked) {
+    const head = out.findLast((i): i is { head: Section; count: number } => "head" in i);
+    if (head?.head === section) head.count += group.length;
+    else out.push({ head: section, count: group.length });
+    out.push(...group);
   }
   return out;
 }
@@ -400,4 +451,22 @@ export function toneOf(key: string): number | null {
 export function initials(name: string): string {
   const parts = name.split(/[\s._-]+/).filter(Boolean);
   return parts.slice(0, 2).map((p) => [...p][0].toLocaleUpperCase()).join("") || "?";
+}
+
+/** A parent row with the subtasks listed under it (folded on the page until opened). */
+export type RowGroup = { row: NestedRow; children: NestedRow[] };
+
+/**
+ * Nested rows (optionally with section heads) as parent groups: each subtask (depth 1) goes INSIDE the group of the
+ * row before it, never as a row of its own; heads pass through. Only regroups: every row appears exactly once.
+ */
+export function groupSubtasks<H extends { head: Section } = never>(items: readonly (H | NestedRow)[]): (H | RowGroup)[] {
+  const out: (H | RowGroup)[] = [];
+  for (const item of items) {
+    const last = out.at(-1);
+    if ("head" in item) out.push(item);
+    else if (item.depth === 1 && last && "row" in last) last.children.push(item);
+    else out.push({ row: item, children: [] });
+  }
+  return out;
 }

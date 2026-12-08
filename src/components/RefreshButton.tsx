@@ -6,9 +6,9 @@ import { refreshKaneoData } from "@/app/actions";
 
 /**
  * «Шинэчлэх», outlined in white on the navy band. `large` = the list view's size (44px touch target, 14px text);
- * otherwise em-sized for the TV.
+ * otherwise em-sized for the TV. `round` = the home page's original look (white pill on the blue gradient).
  */
-export function RefreshButton({ large = false }: { large?: boolean }) {
+export function RefreshButton({ large = false, round = false }: { large?: boolean; round?: boolean }) {
   const [isPending, startTransition] = useTransition();
 
   return (
@@ -17,8 +17,10 @@ export function RefreshButton({ large = false }: { large?: boolean }) {
       disabled={isPending}
       onClick={() => startTransition(() => refreshKaneoData())}
       className={clsx(
-        "inline-flex shrink-0 items-center font-semibold text-white ring-1 ring-white/35 transition-colors hover:bg-white/10 disabled:opacity-60",
-        large ? "min-h-11 gap-2 rounded-[10px] px-4 text-[0.875rem]" : "h-[2.55em] gap-[0.45em] rounded-[0.45em] px-[1em] text-[1.28em]",
+        "inline-flex shrink-0 items-center font-semibold text-white ring-1 transition-colors disabled:opacity-60",
+        large ? "min-h-11 gap-2 rounded-[10px] px-4 text-[0.875rem]" : "h-[2.1em] gap-[0.45em] px-[1em] text-[1.28em]",
+        round ? "rounded-full bg-white/10 ring-white/25 hover:bg-white/20" : "ring-white/35 hover:bg-white/10",
+        !round && !large && "rounded-[0.45em]",
       )}
     >
       <svg

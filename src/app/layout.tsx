@@ -64,11 +64,26 @@ const geologicaCyrillicExt = localFont({
   ],
 });
 
+// Gilroy (GIP-*.otf): the home page's font only, from the original design (class font-home, see dashboard.css).
+const gilroy = localFont({
+  src: [
+    { path: "../fonts/GIP-Regular.otf", weight: "400" },
+    { path: "../fonts/GIP-Medium.otf", weight: "500" },
+    { path: "../fonts/GIP-SemiBold.otf", weight: "600" },
+    { path: "../fonts/GIP-Bold.otf", weight: "700" },
+    { path: "../fonts/GIP-ExtraBold.otf", weight: "800" },
+  ],
+  variable: "--font-gilroy",
+  display: "swap",
+  preload: false, // /tasks never uses it
+});
+
 // The latin pieces carry the CSS variables (--font-montserrat, --font-geologica: same family names as the other
 // pieces); the class names of the other pieces are added only so their @font-face rules are always emitted.
 const fonts = [
   montserratLatin.variable,
   geologicaLatin.variable,
+  gilroy.variable,
   ...[montserratCyrillic, montserratCyrillicExt, geologicaCyrillic, geologicaCyrillicExt].map((f) => f.className),
 ].join(" ");
 

@@ -4,8 +4,8 @@ import Link from "next/link";
 
 type Option = { key: string; name: string };
 
-const BOX = "flex h-14 min-w-0 flex-col justify-center rounded-[10px] border border-control bg-raised px-3 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30";
-const SELECT = "w-full min-w-0 cursor-pointer truncate bg-transparent text-[15px] font-bold text-ink focus:outline-none";
+const BOX = "flex h-14 min-w-0 flex-col justify-center rounded-[10px] border border-home-line bg-raised px-3 focus-within:border-home-blue focus-within:ring-2 focus-within:ring-home-blue/30";
+const SELECT = "w-full min-w-0 cursor-pointer truncate bg-transparent text-[15px] font-bold text-home-ink focus:outline-none";
 
 /**
  * Project and person filters: a plain GET form, so the choice goes into the URL as ?project=…&assignee=… (the link
@@ -38,7 +38,7 @@ export function TaskFilters({
       {system && <input type="hidden" name="system" value={system} />}
       <div className="grid grid-cols-2 gap-2">
         <label className={BOX}>
-          <span className="text-[0.875rem] font-semibold text-ink-muted">Төсөл</span>
+          <span className="text-[0.875rem] font-semibold text-home-muted">Төсөл</span>
           <select name="project" defaultValue={project} onChange={submit} className={SELECT}>
             <option value="">Бүгд</option>
             {projects.map((p) => (
@@ -49,7 +49,7 @@ export function TaskFilters({
           </select>
         </label>
         <label className={BOX}>
-          <span className="text-[0.875rem] font-semibold text-ink-muted">Хүн</span>
+          <span className="text-[0.875rem] font-semibold text-home-muted">Хүн</span>
           <select name="assignee" defaultValue={assignee} onChange={submit} className={SELECT}>
             <option value="">Бүгд</option>
             {assignees.map((a) => (
@@ -61,17 +61,17 @@ export function TaskFilters({
         </label>
       </div>
       <noscript>
-        <button type="submit" className="min-h-11 w-full rounded-[10px] bg-brand px-5 text-sm font-semibold text-white">
+        <button type="submit" className="min-h-11 w-full rounded-[10px] bg-home-blue px-5 text-sm font-semibold text-white">
           Шүүх
         </button>
       </noscript>
       {systemName && (
-        <p className="text-sm text-ink-muted">
-          Систем: <b className="text-ink">{systemName}</b>
+        <p className="text-sm text-home-on-dark-muted">
+          Систем: <b className="text-white">{systemName}</b>
         </p>
       )}
       {(project || assignee || system) && (
-        <Link href={desktop ? "/tasks?tv=0" : "/tasks"} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-brand underline-offset-4 hover:underline">
+        <Link href={desktop ? "/tasks?tv=0" : "/tasks"} className="inline-flex min-h-11 items-center self-start text-sm font-semibold text-white underline underline-offset-4 hover:underline">
           Шүүлтүүр цэвэрлэх
         </Link>
       )}

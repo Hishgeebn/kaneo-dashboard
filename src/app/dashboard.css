@@ -53,6 +53,38 @@
      min((1 - 2·side/100)vw, (1 - 2·top/100)·1.7778vh) = min(0.94vw, 1.5965vh). */
   --spacing-tv-side: 2.9vw;
   --spacing-tv-top: 5.1vh;
+
+  /* Both boards («/», /tasks): thugga's original look (commit d9ba140): a dark blue gradient page with noise and soft
+     glows (BoardBackground), white rounded cards with a blue shadow, Gilroy, UFE blue #0B63F6 for the main/staff colour
+     and light blue for Azaa AI. Text tokens are ≥ 4.5:1 on white (home-ink, home-muted, home-blue) or on the gradient's
+     top half (white, home-on-dark-muted, home-warn-text); tests/home-style.test.mjs. */
+  --font-home: var(--font-gilroy), var(--font-montserrat), system-ui, sans-serif;
+  --color-home-bg-1: #1a2c6e; /* page gradient, top to bottom */
+  --color-home-bg-2: #0e1e52;
+  --color-home-bg-3: #0a1740;
+  --color-home-bg-4: #24398a;
+  --color-home-bg-5: #5c7bc8;
+  --color-home-bg-6: #afc2e9;
+  --color-home-glow-1: #93c5fd; /* blurred glows on the page, decorative */
+  --color-home-glow-2: #bfdbfe;
+  --color-home-glow-3: #dbeafe;
+  --color-home-blue: #0b63f6; /* main colour: active choice, staff, decided bars */
+  --color-home-blue-light: #3d86f8; /* top of the blue bar gradient, decorative */
+  --color-home-blue-soft: #eff6ff; /* round icon and status pill behind blue text */
+  --color-home-ai: #8fbafb; /* Azaa AI and «ирсэн» bars, decorative (never text) */
+  --color-home-ai-light: #a8cbfc;
+  --color-home-ink: #1e293b; /* text on cards */
+  --color-home-muted: #64748b; /* labels on cards */
+  --color-home-line: #f1f5f9; /* lines inside a card, empty bar */
+  --color-home-soft: #f8fafc; /* inner panels */
+  --color-home-green-soft: #ecfdf5; /* round icon behind green */
+  --color-home-amber-soft: #fffbeb; /* round icon behind amber */
+  --color-home-on-dark-muted: #bae6fd; /* secondary text on the gradient */
+  --color-home-warn: #fbbf24; /* outline/fill of the warning pill on the gradient */
+  --color-home-warn-text: #fef3c7; /* warning text on the gradient */
+  --color-home-done-on-dark: #6ee7b7; /* the «зөвшөөрсөн» dot on blue, decorative */
+  --color-home-late-on-dark: #fca5a5; /* the «татгалзсан» dot on blue, decorative */
+  --shadow-home-card: 0 8px 24px -8px rgb(10 62 168 / 0.14);
 }
 
 body {
@@ -103,4 +135,20 @@ body {
   .home-tv {
     font-size: min(0.94vw, 1.5965vh);
   }
+}
+
+/* The boards' look (d9ba140). The gradient and the noise sit behind the content. */
+.home-bg {
+  background: linear-gradient(
+    180deg,
+    var(--color-home-bg-1) 0%,
+    var(--color-home-bg-2) 38%,
+    var(--color-home-bg-3) 60%,
+    var(--color-home-bg-4) 78%,
+    var(--color-home-bg-5) 92%,
+    var(--color-home-bg-6) 100%
+  );
+}
+.noise {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }

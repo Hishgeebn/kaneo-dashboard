@@ -87,9 +87,11 @@ const TV_FILES = [
   ...["HomeTopBar", "HomeHero", "OpenRequests", "DecidedBy", "Breakdown", "FlowChart", "RefreshButton", "LiveStatus", "UfeBand", "Segmented", "Card"].map(
     (n) => `src/components/${n}.tsx`,
   ),
-  ...["Avatar", "PersonMenu", "Rotator", "StackBar", "TvFilterBar", "TvHero", "TvLanes", "TvLate", "TvPeople", "TvPersonTasks", "TvShell", "TvTopBar"].map(
+  ...["Avatar", "PersonMenu", "Rotator", "StackBar", "TvFilterBar", "TvHero", "TvLanes", "TvLate", "TvPeople", "TvPersonTasks", "TvShell", "TvTopBar", "TvSystems"].map(
     (n) => `src/components/tv/${n}.tsx`,
   ),
+  "src/components/TaskRow.tsx",
+  "src/components/BoardBackground.tsx",
   "src/app/error.tsx",
   "src/app/tasks/error.tsx",
 ];
@@ -106,23 +108,23 @@ test("rejects text-surface on a filled chip", () => {
   assert.equal(usesSurfaceText('className="bg-brand text-white bg-surface"'), false);
 });
 
-/** The band is a background that reaches the screen edges (outside the 3.5 cm gaps) with a slanted bottom. */
-const bleeds = (source) => /\babsolute\b/.test(source) && /\binset-x-0\b/.test(source) && /\btop-0\b/.test(source) && /clip-path:polygon/.test(source);
+/** The old navy band: a dark strip behind the board head (bg-navy / a slanted clip-path). */
+const hasNavyBand = (source) => /\bbg-navy\b/.test(source) || /clip-path:polygon/.test(source);
 
-test("the navy band bleeds to the screen edge with a slanted bottom on both boards", () => {
-  const band = read("src/components/UfeBand.tsx");
-  assert.equal(bleeds(band), true);
-  assert.match(band, /\bbg-navy\b/);
-  assert.match(band, /var\(--spacing-tv-top\)/); // its height counts from the screen edge, through the gap
-  assert.match(read("src/components/HomeTopBar.tsx"), /<UfeBand\b/);
-  assert.match(read("src/app/page.tsx"), /<HomeTopBar\b/);
-  assert.match(read("src/components/tv/TvTopBar.tsx"), /<UfeBand\b/);
-  for (const file of ["src/app/page.tsx", "src/components/tv/TvShell.tsx"]) assert.match(read(file), /\bisolate\b/, file); // band under the content
+// Both boards went back to thugga's original look (d9ba140): the head sits straight on the blue gradient, one slim row
+// (tests/home-style.test.mjs checks the gradient itself).
+test("both boards: the head is one slim row on the gradient, no navy band", () => {
+  const head = read("src/components/UfeBand.tsx");
+  assert.equal(hasNavyBand(head), false);
+  assert.match(head, /<header className="flex h-\[2\.7em\] /); // was 4.18em plus a 2.8em gap under it
+  for (const file of ["src/components/tv/TvTopBar.tsx", "src/components/HomeTopBar.tsx"]) assert.match(read(file), /<UfeBand\b/, file);
+  for (const file of ["src/app/page.tsx", "src/components/tv/TvShell.tsx"]) assert.match(read(file), /\bisolate\b/, file); // background under the content
 });
 
-test("rejects a band boxed inside the content gaps", () => {
-  assert.equal(bleeds('<header className="rounded-[0.9em] bg-navy px-[1.6em]">'), false);
-  assert.equal(bleeds('<div className="absolute inset-x-0 top-0 bg-navy" />'), false); // no slanted edge
+test("rejects the old navy band coming back", () => {
+  assert.equal(hasNavyBand('<div className="absolute inset-x-0 top-0 -z-10 bg-navy [clip-path:polygon(0_0,100%_0,100%_80%,0_100%)]" />'), true);
+  assert.equal(hasNavyBand('<header className="flex h-[2.7em] text-white">'), false);
+  assert.equal(hasNavyBand(read("src/components/TasksHeader.tsx")), false); // the list view's head too
 });
 
 test("the layout loads the theme from dashboard.css (white page, Montserrat)", () => {

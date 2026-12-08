@@ -7,8 +7,9 @@ import { test } from "node:test";
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 test("tasks page uses StatusSelect", () => {
-  assert.match(read("src/components/tv/TvPersonTasks.tsx"), /<StatusSelect\b/);
-  assert.match(read("src/components/AssigneeCards.tsx"), /<StatusSelect\b/);
+  assert.match(read("src/components/TaskRow.tsx"), /<StatusSelect\b/); // the one task row of /tasks…
+  assert.match(read("src/components/tv/TvPersonTasks.tsx"), /<TaskGroupRows\b/); // …on the TV
+  assert.match(read("src/components/AssigneeCards.tsx"), /<TaskGroupRows\b/); // …and in the list view
   assert.match(read("src/components/StatusSelect.tsx"), /from "@\/app\/tasks\/actions"/);
 });
 

@@ -14,7 +14,7 @@ const TONES: Record<number, string> = {
 const SIZES = {
   sm: { box: "size-[2.2em]", text: "text-[0.93em]" }, // the avatar stack in the person menu
   md: { box: "size-[2.32em]", text: "text-[1.16em]" }, // a row
-  lg: { box: "size-[4.64em]", text: "font-heading text-[1.97em]" }, // the person card
+  lg: { box: "size-[4.64em]", text: "text-[1.97em]" }, // the person card
 };
 
 /** A person's round avatar: ink initials on their stable pastel tone; «Хариуцагчгүй» gets a muted ring and «?». */
@@ -26,7 +26,7 @@ export function Avatar({ personKey, name, size = "md", className }: { personKey:
       className={clsx(
         "inline-flex shrink-0 items-center justify-center rounded-full font-bold",
         SIZES[size].box,
-        tone ? `${TONES[tone]} text-ink` : "bg-raised text-ink-muted ring-1 ring-ink-muted/60",
+        tone ? `${TONES[tone]} text-home-ink` : "bg-raised text-home-muted ring-1 ring-home-muted/60",
         className,
       )}
     >

@@ -5,15 +5,17 @@ import { OpenRequests } from "@/components/OpenRequests";
 import { FlowChart } from "@/components/FlowChart";
 import { DecidedBy } from "@/components/DecidedBy";
 import { Breakdown } from "@/components/Breakdown";
+import { BoardBackground } from "@/components/BoardBackground";
 
-/** The chatbot's student requests on the office TV: ?period=7d|1m|6m. */
+/** The chatbot's student requests on the office TV: ?period=7d|1m|6m. Look: thugga's original design (d9ba140). */
 export default async function Page({ searchParams }: PageProps<"/">) {
   const { period } = await searchParams;
   const data = await getDashboard(isPeriod(period) ? period : "1m");
 
   return (
-    <main className="home-tv relative isolate h-screen overflow-hidden bg-surface text-ink font-sans tabular-nums">
-      <div className="flex h-full flex-col px-tv-side py-tv-top">
+    <main className="home-tv home-bg relative isolate h-screen overflow-hidden font-home text-home-ink tabular-nums">
+      <BoardBackground />
+      <div className="relative flex h-full flex-col px-tv-side py-tv-top">
         <HomeTopBar data={data} />
         <section className="mt-[1.39em] grid min-h-0 flex-1 grid-cols-[1040fr_744fr] gap-[1.39em] [&>*]:min-w-0">
           <div className="flex min-h-0 flex-col gap-[1.39em]">

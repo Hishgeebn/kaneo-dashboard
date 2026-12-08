@@ -20,12 +20,12 @@ export function StackBar({
 }) {
   const parts = [
     { n: done, color: "bg-done" },
-    { n: onTrack, color: "bg-open" },
+    { n: onTrack, color: "bg-home-blue" },
     { n: late, color: "bg-late" },
   ].filter((p) => p.n > 0);
 
   return (
-    <div role="img" aria-label={`${label}: ${done} дууссан, ${onTrack} хийгдэж буй, ${late} хоцорсон`} className={clsx("bar-grow flex bg-track", className)}>
+    <div role="img" aria-label={`${label}: ${done} дууссан, ${onTrack} хийгдэж буй, ${late} хоцорсон`} className={clsx("bar-grow flex overflow-hidden rounded-full bg-home-line", className)}>
       {parts.map((p) => (
         <span key={p.color} className={p.color} style={{ flex: `${p.n} 1 0` }} />
       ))}

@@ -1,52 +1,64 @@
 import clsx from "clsx";
 import { PERIODS, type Dashboard, type PeriodKey } from "@/lib/dashboard";
-import { Corner } from "./Card";
 
 /**
  * The period's four numbers as cards: label, number, and a one-line caption under it. All four count the requests
  * that reached the office (rule refusals are left out, see homeTiles): Зөвшөөрсөн + Татгалзсан = the decisions in
- * «Хэн шийдсэн бэ?». Columns are as wide as their caption needs (`auto`).
+ * «Хэн шийдсэн бэ?». Columns are as wide as their caption needs (`auto`). Look: the original KPI tiles (d9ba140),
+ * a round status-coloured icon top right.
  */
 export function HomeHero({ kpi, period }: { kpi: Dashboard["kpi"]; period: PeriodKey }) {
   return (
     <section aria-label="Үндсэн тоо" className="grid shrink-0 grid-cols-[repeat(4,minmax(0,auto))] gap-[0.93em]">
-      <Tile label="Ирсэн" caption={`сүүлийн ${PERIODS[period].label}`} corner>
+      <Tile label="Ирсэн" caption={`сүүлийн ${PERIODS[period].label}`} icon={ARRIVED} iconTone="bg-home-blue-soft text-home-blue">
         {kpi.arrived}
       </Tile>
-      <Tile label="Зөвшөөрсөн" tone="text-done">
+      <Tile label="Зөвшөөрсөн" tone="text-done" icon={APPROVED} iconTone="bg-home-green-soft text-done">
         {kpi.approved}
       </Tile>
-      <Tile label="Татгалзсан" tone="text-late" caption="ажилтан шийдсэн">
+      <Tile label="Татгалзсан" tone="text-late" caption="ажилтан шийдсэн" icon={REJECTED} iconTone="bg-late-soft text-late">
         {kpi.rejected}
       </Tile>
-      <Tile label="Цуцалсан" tone="text-ink-muted">
+      <Tile label="Цуцалсан" tone="text-home-muted" icon={CANCELLED} iconTone="bg-home-line text-home-muted">
         {kpi.cancelled ?? "—"}
       </Tile>
     </section>
   );
 }
 
+const icon = (paths: React.ReactNode) => (
+  <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {paths}
+  </svg>
+);
+const ARRIVED = icon(<><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></>);
+const APPROVED = icon(<><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><path d="M22 4 12 14.01l-3-3" /></>);
+const REJECTED = icon(<><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6M9 9l6 6" /></>);
+const CANCELLED = icon(<><circle cx="12" cy="12" r="10" /><path d="m4.9 4.9 14.2 14.2" /></>);
+
 function Tile({
   label,
   tone,
   caption,
-  captionTone,
-  corner = false,
+  icon,
+  iconTone,
   children,
 }: {
   label: string;
   tone?: string;
   caption?: string;
-  captionTone?: string;
-  corner?: boolean;
+  icon: React.ReactNode;
+  iconTone: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="relative flex min-w-0 flex-col gap-[0.46em] border border-hairline bg-raised px-[1.1em] py-[1.16em]">
-      {corner && <Corner className="border-l-[1.28em] border-t-[1.28em]" />}
-      <p className="truncate text-[1.28em] font-medium text-ink-muted">{label}</p>
-      <p className={clsx("whitespace-nowrap font-heading text-[3.25em] font-bold leading-none tracking-[-0.018em]", tone)}>{children}</p>
-      <p title={caption} className={clsx("h-[1.25em] truncate text-[1.16em] leading-[1.25]", captionTone ?? "text-ink-muted")}>
+    <div className="flex min-w-0 flex-col gap-[0.46em] rounded-[1.5em] bg-raised px-[1.25em] py-[1.16em] shadow-home-card">
+      <div className="flex items-center justify-between gap-[0.6em]">
+        <p className="truncate text-[1.28em] font-medium text-home-muted">{label}</p>
+        <span className={clsx("flex size-[2.25em] shrink-0 items-center justify-center rounded-full text-[1.1em]", iconTone)}>{icon}</span>
+      </div>
+      <p className={clsx("whitespace-nowrap text-[3.25em] font-bold leading-none tracking-[-0.018em]", tone ?? "text-home-ink")}>{children}</p>
+      <p title={caption} className="h-[1.25em] truncate text-[1.16em] leading-[1.25] text-home-muted">
         {caption}
       </p>
     </div>

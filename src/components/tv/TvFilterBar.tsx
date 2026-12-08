@@ -31,14 +31,14 @@ export function TvFilterBar({
     active: p.id === project,
   }));
   return (
-    <div className="mt-[2.9em] flex h-[3.5em] shrink-0 items-center gap-[1.39em]">
+    <div className="mt-[0.93em] flex h-[3.5em] shrink-0 items-center gap-[1.39em]">
       <div className="flex min-w-0 flex-1 items-center gap-[0.81em]">
-        <span className="shrink-0 text-[1.28em] font-bold text-ink-muted">Төсөл</span>
+        <span className="shrink-0 text-[1.28em] font-bold text-home-on-dark-muted">Төсөл</span>
         <Segmented label="Төсөл сонгох" items={chips} compact />
       </div>
-      <span aria-hidden className="h-[2.3em] w-px shrink-0 bg-control" />
+      <span aria-hidden className="h-[2.3em] w-px shrink-0 bg-white/30" />
       <div className="flex shrink-0 items-center gap-[0.81em]">
-        <span className="text-[1.28em] font-bold text-ink-muted">Хүн</span>
+        <span className="text-[1.28em] font-bold text-home-on-dark-muted">Хүн</span>
         <PersonMenu
           all={filterHref({ project, system })}
           people={people.map((p) => ({ ...p, href: filterHref({ project, assignee: p.key, system }) }))}
@@ -50,7 +50,7 @@ export function TvFilterBar({
             href={filterHref({ project, system })}
             aria-label="Хүний шүүлтүүр цэвэрлэх"
             title="Хүний шүүлтүүр цэвэрлэх"
-            className="flex size-[3.25em] shrink-0 items-center justify-center rounded-[0.7em] border border-hairline bg-raised hover:bg-surface"
+            className="flex size-[3.25em] shrink-0 items-center justify-center rounded-full bg-raised shadow-home-card hover:bg-home-soft"
           >
             <svg className="size-[1.3em]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
               <path d="M18 6 6 18M6 6l12 12" />

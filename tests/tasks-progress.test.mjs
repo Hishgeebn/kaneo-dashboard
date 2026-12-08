@@ -16,6 +16,12 @@ import {
   paginate,
   unassignedLast,
   withSections,
+  groupSubtasks,
+  columnStage,
+  dueWords,
+  sectionOf,
+  taskGroup,
+  tasksOfSystem,
   subtaskParents,
   toTaskItems,
   UNASSIGNED_KEY,
@@ -413,15 +419,16 @@ test("rejects reordering ties: equal late counts keep Kaneo's order", () => {
   assert.deepEqual(mostLateFirst([]), []);
 });
 
-test("withSections: a head before late, open and done runs; subtasks stay under their parent", () => {
+test("withSections: a head before late, open, to-do and done runs; subtasks stay under their parent", () => {
   const all = toTaskItems(family(), members, NOW);
   const mine = buildTaskProgress(family(), members, NOW, { assignee: "u-bat" }).byAssignee[0];
   const rows = nestSubtasks([...mine.openTasks, ...mine.doneTasks], all, parentOf);
   const items = withSections(rows);
   assert.deepEqual(
     items.map((i) => ("head" in i ? `# ${i.head}` : `${i.task.id}${i.depth ? " └" : ""}`)),
-    ["# late", "x9", "# open", "p1", "c2 └", "c1 └"], // c1 is done but stays under its open parent
+    ["# late", "x9", "# todo", "p1", "c2 └", "c1 └"], // p1 and c2 are to do; c1 is done but stays under its parent
   );
+  assert.deepEqual(items.filter((i) => "head" in i).map((i) => i.count), [1, 3]); // a head counts the rows under it
 });
 
 test("rejects a head with no rows: an empty list has no sections", () => {
@@ -497,4 +504,104 @@ test("rejects empty system param", () => {
   assert.equal(filterHref({ system: "" }), "/tasks");
   assert.equal(filterHref({ project: "p1", system: "" }), "/tasks?project=p1");
   assert.equal(buildTaskProgress(labelled(), members, NOW, { system: "" }).summary.total, 5);
+});
+
+// Task rows on /tasks: sections, the status pill, due words and a system's own task list.
+const staged = () => [
+  {
+    id: "pT", name: "ИТСБ",
+    columns: [
+      { id: "to-do", name: "Хийх", isFinal: false },
+      { id: "in-progress", name: "Хийгдэж байна", isFinal: false },
+      { id: "in-review", name: "Хянаж байна", isFinal: false },
+      { id: "done", name: "Дууссан", isFinal: true },
+    ],
+    tasks: [
+      task("t1", "done", "u-bat", PAST, { labels: ["Infosys"] }), // done, its date passed: still done
+      task("t2", "to-do", "u-bat", FUTURE, { labels: ["Infosys"] }),
+      task("t3", "in-progress", "u-sara", FUTURE, { labels: ["Mobile App"] }),
+      task("t4", "in-review", "u-bat", null, { labels: ["Infosys", "Mobile App"] }),
+      task("t5", "to-do", "u-sara", PAST), // late, no label
+    ],
+  },
+];
+
+test("task list order: late, then in progress (and review), then to do, then done", () => {
+  const all = toTaskItems(staged(), members, NOW);
+  const group = taskGroup("x", "X", all);
+  const rows = withSections(nestSubtasks([...group.openTasks, ...group.doneTasks], all, {}));
+  assert.deepEqual(
+    rows.map((i) => ("head" in i ? `# ${i.head} ${i.count}` : i.task.id)),
+    ["# late 1", "t5", "# open 2", "t3", "t4", "# todo 1", "t2", "# done 1", "t1"], // t4 has no date: after t3
+  );
+  assert.deepEqual(all.map(columnStage), ["done", "todo", "doing", "review", "todo"]);
+});
+
+test("rejects a done task in the late group even when its due date has passed", () => {
+  const done = toTaskItems(staged(), members, NOW).find((t) => t.id === "t1");
+  assert.equal(done.overdue, false);
+  assert.equal(sectionOf({ ...done, overdue: true }), "done"); // even if something marked it overdue
+  assert.notEqual(sectionOf(done), "late");
+});
+
+test("a to-do parent with an in-progress subtask is listed under «Хийгдэж буй»", () => {
+  const all = toTaskItems(staged(), members, NOW);
+  const rows = withSections(nestSubtasks(all.filter((t) => t.id === "t2" || t.id === "t3"), all, { t3: "t2" }));
+  assert.deepEqual(rows.map((i) => ("head" in i ? `# ${i.head}` : i.task.id)), ["# open", "t2", "t3"]);
+});
+
+test("due words: late red, today / within 72 h amber, days left, no date", () => {
+  const now = new Date("2026-12-02T04:00:00Z"); // 12:00 in Ulaanbaatar
+  const item = (extra) => ({ done: false, overdue: false, dueSoon: false, daysLate: 0, dueDate: null, ...extra });
+  assert.deepEqual(dueWords(item({ overdue: true, daysLate: 3, dueDate: new Date("2026-11-29T04:00:00Z") }), now), { text: "3 хоног хоцорсон", tone: "late" });
+  assert.deepEqual(dueWords(item({ dueSoon: true, dueDate: new Date("2026-12-02T10:00:00Z") }), now), { text: "Өнөөдөр дуусна", tone: "soon" });
+  assert.deepEqual(dueWords(item({ dueSoon: true, dueDate: new Date("2026-12-04T04:00:00Z") }), now), { text: "2 хоног үлдсэн", tone: "soon" });
+  assert.deepEqual(dueWords(item({ dueDate: new Date("2026-12-07T04:00:00Z") }), now), { text: "5 хоног үлдсэн", tone: "normal" });
+  assert.deepEqual(dueWords(item({}), now), { text: "Хугацаагүй", tone: "none" });
+  assert.deepEqual(dueWords(item({ done: true, dueDate: new Date("2026-11-20T10:00:00Z") }), now), { text: "Хугацаа 11/20", tone: "none" });
+});
+
+test("rejects calling a done task late in words", () => {
+  const now = new Date("2026-12-02T04:00:00Z");
+  assert.notEqual(dueWords({ done: true, overdue: false, dueSoon: false, daysLate: 0, dueDate: new Date("2026-11-20T10:00:00Z") }, now).tone, "late");
+});
+
+test("tasksOfSystem: exactly the tasks with that label; «none» = tasks without a label; with a person, only theirs", () => {
+  const all = toTaskItems(staged(), members, NOW);
+  assert.deepEqual(tasksOfSystem(all, "Infosys").map((t) => t.id), ["t1", "t2", "t4"]);
+  assert.deepEqual(tasksOfSystem(all, "Mobile App").map((t) => t.id), ["t3", "t4"]);
+  assert.deepEqual(tasksOfSystem(all, NO_SYSTEM_KEY).map((t) => t.id), ["t5"]);
+  assert.deepEqual(tasksOfSystem(all, "Infosys", "u-bat").map((t) => t.id), ["t1", "t2", "t4"]);
+  assert.deepEqual(tasksOfSystem(all, "Mobile App", "u-sara").map((t) => t.id), ["t3"]);
+  const g = taskGroup("Infosys", "Infosys", tasksOfSystem(all, "Infosys"));
+  assert.deepEqual([g.total, g.done, g.open, g.overdue], [3, 1, 2, 0]);
+});
+
+test("rejects an unknown system key (empty list) and never mixes in other labels' tasks", () => {
+  const all = toTaskItems(staged(), members, NOW);
+  assert.deepEqual(tasksOfSystem(all, "Moodle"), []);
+  assert.deepEqual(tasksOfSystem(all, ""), []);
+  assert.ok(tasksOfSystem(all, "Mobile App").every((t) => t.labels.includes("Mobile App")));
+  assert.ok(!tasksOfSystem(all, NO_SYSTEM_KEY).some((t) => t.labels.length > 0));
+  assert.equal(taskGroup("Moodle", "Moodle", []).total, 0);
+});
+
+test("groupSubtasks puts each subtask inside its parent's group; heads pass through; every row once", () => {
+  const all = toTaskItems(family(), members, NOW);
+  const rows = nestSubtasks(all, all, parentOf);
+  const items = withSections(rows);
+  const groups = groupSubtasks(items);
+  const shape = groups.map((g) => ("head" in g ? `# ${g.head}` : `${g.row.task.id}[${g.children.map((c) => c.task.id).join(",")}]`));
+  assert.deepEqual(shape, ["# late", "x9[]", "# todo", "p1[c1,c2,c3,c4,c5]"]); // subtasks keep their order, inside p1
+  const flat = groups.flatMap((g) => ("head" in g ? [] : [g.row, ...g.children]));
+  assert.equal(flat.length, rows.length);
+  assert.deepEqual(new Set(flat.map((r) => r.task.id)), new Set(all.map((t) => t.id)));
+});
+
+test("rejects a subtask as a top-level row, and a parent without subtasks getting children", () => {
+  const all = toTaskItems(family(), members, NOW);
+  const groups = groupSubtasks(nestSubtasks(all, all, parentOf));
+  assert.ok(groups.every((g) => g.row.depth === 0), "no group starts with a subtask");
+  assert.deepEqual(groups.find((g) => g.row.task.id === "x9").children, []); // x9 has no subtasks: nothing to fold
+  assert.deepEqual(groupSubtasks([]), []);
 });

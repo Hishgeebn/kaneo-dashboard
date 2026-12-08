@@ -1,22 +1,16 @@
 /**
- * The top of both TV boards, as in the design mock: a navy band that runs to the screen edges (through the 3.5 cm
- * gaps, it is only a background) with a slanted bottom edge, and the page title + subtitle on it, inside the gaps.
- * `children` go on the right. The page's <main> must be `relative isolate` so the band sits under the content.
+ * The head of both TV boards («/», /tasks) in the original design's look (d9ba140): the white title and a light-blue
+ * subtitle straight on the blue page gradient (no band), inside the 3.5 cm gaps. One slim row (title and subtitle
+ * side by side, `children` on the right) so the cards get the height; its buttons stay ≥ 44 px at 1080p (2.1em × 1.28).
  */
 export function UfeBand({ title, subtitle, children }: { title: string; subtitle?: string; children?: React.ReactNode }) {
   return (
-    <>
-      <div
-        aria-hidden
-        className="absolute inset-x-0 top-0 -z-10 h-[calc(var(--spacing-tv-top)+6.04em)] bg-navy [clip-path:polygon(0_0,100%_0,100%_80%,0_100%)]"
-      />
-      <header className="flex h-[4.18em] shrink-0 items-center justify-between gap-[1.6em] text-white">
-        <div className="min-w-0">
-          <h1 className="truncate font-heading text-[2.3em] font-extrabold leading-[1.1] tracking-[-0.013em]">{title}</h1>
-          {subtitle && <p className="mt-[0.18em] truncate text-[1.28em] text-on-navy-muted">{subtitle}</p>}
-        </div>
-        {children}
-      </header>
-    </>
+    <header className="flex h-[2.7em] shrink-0 items-center justify-between gap-[1.6em] text-white">
+      <div className="flex min-w-0 items-baseline gap-[0.9em]">
+        <h1 className="shrink-0 text-[1.74em] font-bold leading-none tracking-tight">{title}</h1>
+        {subtitle && <p className="min-w-0 truncate text-[1.28em] font-medium leading-none text-home-on-dark-muted">{subtitle}</p>}
+      </div>
+      {children}
+    </header>
   );
 }
