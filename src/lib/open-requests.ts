@@ -48,6 +48,12 @@ export function chatbotRequestId(description: string | null): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** The «**Батлах дараалал:** …» line the chatbot writes into a card's description (chatbot-backend board.py), e.g. "Сургалтын алба". */
+export function approvalChain(description: string | null): string | null {
+  const m = /\*\*Батлах дараалал:\*\*[ \t]*(\S[^\n]*)/.exec(description ?? "");
+  return m ? m[1].trim() : null;
+}
+
 function kaneoRow(r: StudentRequest, now: Date): OpenRow {
   const late = isOverdue(r, now);
   const daysLeft = r.dueAt ? differenceInCalendarDays(r.dueAt, now, ub) : null;
@@ -57,7 +63,8 @@ function kaneoRow(r: StudentRequest, now: Date): OpenRow {
     type: r.type,
     status: r.status,
     assignee: r.assignee,
-    office: null,
+    // No staff member on the card yet: name who approves it instead of «Хариуцагчгүй».
+    office: r.chain,
     overdue: late,
     soon: !late && r.dueAt !== null && r.dueAt.getTime() - now.getTime() <= SOON_MS,
     due: r.dueAt ? format(r.dueAt, "MM/dd", ub) : null,

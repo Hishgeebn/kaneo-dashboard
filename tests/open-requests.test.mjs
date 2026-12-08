@@ -1,8 +1,10 @@
 // Run with `npm test`. The home page's open-request list: pure maths, no network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatbotRequestId, isClosedLate, isOverdue, openBoard, unlistedText } from "../src/lib/open-requests.ts";
+import { approvalChain, chatbotRequestId, isClosedLate, isOverdue, openBoard, unlistedText } from "../src/lib/open-requests.ts";
 
+import { readFileSync } from "node:fs";
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const NOW = new Date("2026-12-02T04:00:00Z"); // 12:00 in Ulaanbaatar
 const days = (n) => new Date(NOW.getTime() + n * 86_400_000);
 
@@ -24,6 +26,7 @@ const req = (number, over = {}) => ({
   durationKnown: true,
   dueAt: days(3),
   botId: null,
+  chain: null,
   ...over,
 });
 
@@ -248,4 +251,23 @@ test("rejects soon on late, far and undated requests", () => {
   assert.deepEqual(board.rows.map((r) => [r.number, r.soon]), [[1, false], [2, false], [3, false]]);
   const chatbot = openBoard([], bot({}, [late(7, 2)]), NOW);
   assert.equal(chatbot.rows[0].soon, false);
+});
+
+const CARD = "**Хүсэлт:** №8 Төлбөрийн тодорхойлолт\n**Оюутан:** —\n**Батлах дараалал:** Сургалтын алба\n**Хугацаа:** шат бүрт 2 ажлын өдөр\n\nЧатботын хүсэлт #53";
+
+test("an unassigned card shows its «Батлах дараалал» instead of «Хариуцагчгүй»", () => {
+  assert.equal(approvalChain(CARD), "Сургалтын алба");
+  assert.equal(approvalChain("**Батлах дараалал:** Тэнхимийн эрхлэгч → Сургалтын алба\n"), "Тэнхимийн эрхлэгч → Сургалтын алба");
+  const board = openBoard([req(1, { assignee: null, chain: "Сургалтын алба" }), req(2, { assignee: "Азжаргал", chain: "Сургалтын алба" })], null, NOW);
+  const owners = Object.fromEntries(board.rows.map((r) => [r.number, r.assignee ?? r.office]));
+  assert.deepEqual(owners, { 1: "Сургалтын алба", 2: "Азжаргал" }); // a named person still wins
+});
+
+test("rejects a card without the line (or with an empty one): no chain, so the row falls back to «Хариуцагчгүй»", () => {
+  assert.equal(approvalChain("**Хүсэлт:** №8 Тодорхойлолт\nЧатботын хүсэлт #1"), null);
+  assert.equal(approvalChain("**Батлах дараалал:**\n**Хугацаа:** 2"), null);
+  assert.equal(approvalChain(null), null);
+  const row = openBoard([req(1, { assignee: null })], null, NOW).rows[0];
+  assert.equal(row.assignee ?? row.office, null);
+  assert.match(read("src/components/OpenRequests.tsx"), /r\.assignee \?\? r\.office \?\? "Хариуцагчгүй"/);
 });

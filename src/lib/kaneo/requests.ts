@@ -2,7 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { z } from "zod";
 import { env } from "@/lib/env";
-import { chatbotRequestId } from "@/lib/open-requests";
+import { approvalChain, chatbotRequestId } from "@/lib/open-requests";
 import { KANEO_REVALIDATE_SECONDS } from "@/lib/timing";
 import { getActivities, getAllTasks, getProjects, type KaneoActivity, type KaneoTask } from "./client";
 
@@ -26,6 +26,8 @@ export type StudentRequest = {
   dueAt: Date | null;
   /** Chatbot request id from the card description; null for app cards. */
   botId: number | null;
+  /** «Батлах дараалал» from the card description (who approves it), e.g. "Сургалтын алба"; null when the card has none. */
+  chain: string | null;
 };
 
 /** Red labels are rejection reasons ("Баримт дутуу", …). */
@@ -84,6 +86,7 @@ function toStudentRequest(
     durationKnown: statusClose !== undefined,
     dueAt: task.dueDate ? new Date(task.dueDate) : null,
     botId: chatbotRequestId(task.description ?? null),
+    chain: approvalChain(task.description ?? null),
   };
 }
 
