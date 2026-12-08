@@ -145,8 +145,9 @@ page links to the other. It is separate from the student-request overview and do
   keeps the name Kaneo sends, or shows «Тодорхойгүй хариуцагч».
 - **Progress %:** done ÷ total, rounded; 0 when there are no tasks.
 - **Systems («Системүүд»):** every Kaneo **label** on a task is one of UFE's systems (Mobile App, Infosys, eOffice, AI
-  development, Entra, Moodle, Admission, UFE web, UFE Tech, UFE Net, … and also «Strategic» / «Non-strategic»: every
-  label is shown, by the owner's choice). Source: `labels[].name` of each board task. `bySystem` gives one row per label
+  development, Entra, Moodle, Admission, UFE web, UFE Tech, UFE Net, …), except «Strategic» / «Non-strategic»: those
+  rank work, they are not systems (owner's call, 2026-12-08), so `isCategoryLabel` drops them and a task with only
+  them counts as «Системгүй». Source: `labels[].name` of each board task. `bySystem` gives one row per label
   name with the same totals as a project; a task with several labels counts in **each** of its rows (so the rows can add
   up to more than the task count; the summary never does); tasks with no label go to «Системгүй», always last. Order:
   the most late first, then the most open work, then by name (like «Албад»). Label colours are not used (they are
@@ -193,7 +194,7 @@ page links to the other. It is separate from the student-request overview and do
   2. **Which office / system is behind?** (`TvLanes`): «Албад» (one row per project, the most late first,
      `mostLateFirst`; equal counts keep Kaneo's order) and «Системүүд» (`bySystem`) take turns in ONE card: its pages
      rotate through «Албад» then «Системүүд» (the head changes with the page). Chosen over two half-height cards so
-     every row keeps the full TV size and long label names («Non-strategic») still fit at 1920×1080 and 1280×720. A row:
+     every row keeps the full TV size and long label names («AI development») still fit at 1920×1080 and 1280×720. A row:
      name, bar, %, «N хоцорсон» (head «хоцорсноор»). A row opens `?project=` / `?system=`.
   3. **Who carries the most open work?** (`TvPeople`, «Хүмүүс»): most open tasks first, «Хариуцагчгүй» always last
      (`unassignedLast`): avatar, name, bar, «N дутуу» «N хоцорсон». A row opens `?assignee=` (keeping the chosen

@@ -13,6 +13,8 @@ export const UNASSIGNED_KEY = "none";
 /** «Системүүд»: the row (and `?system=` value) for tasks without any Kaneo label. */
 export const NO_SYSTEM_KEY = "none";
 export const NO_SYSTEM_LABEL = "Системгүй";
+/** Kaneo labels that sort work by priority, not by system («Strategic», «Non-strategic»): never a system row. */
+export const isCategoryLabel = (name: string) => /^(non[-\s]?)?strategic$/i.test(name.trim());
 
 /** An open task due within this many hours (and not yet late) needs attention: shown amber. */
 export const DUE_SOON_HOURS = 72;
@@ -31,7 +33,7 @@ export type ProgressTask = {
   assigneeName?: string | null;
   /** ISO date-time, if the task has a due date. */
   dueDate: string | null;
-  /** Names of the task's Kaneo labels; each label is one of UFE's systems («Mobile App», «Infosys»…). */
+  /** Names of the task's Kaneo labels: UFE's systems («Mobile App», «Infosys»…), plus «Strategic» / «Non-strategic» (dropped, see isCategoryLabel). */
   labels?: string[];
 };
 
@@ -171,7 +173,7 @@ export function toTaskItems(projects: ProgressProject[], members: ProgressMember
         dueDate,
         assigneeKey: person.key,
         assigneeName: person.name,
-        labels: [...new Set(task.labels ?? [])],
+        labels: [...new Set(task.labels ?? [])].filter((name) => !isCategoryLabel(name)), // systems only
       });
     }
   }

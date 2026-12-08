@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   assigneeOptions,
   bySystem,
+  isCategoryLabel,
   NO_SYSTEM_KEY,
   NO_SYSTEM_LABEL,
   systemOptions,
@@ -464,6 +465,29 @@ test("bySystem counts a task under each of its labels and puts Системгү�
   // «Системгүй» stays last even when it has the most late work
   const late = bySystem([{ labels: [], done: false, overdue: true }, { labels: ["A"], done: true, overdue: false }]);
   assert.deepEqual(late.map((r) => r.key), ["A", NO_SYSTEM_KEY]);
+});
+
+test("Strategic / Non-strategic are not systems: no row of their own, a task with only them is Системгүй", () => {
+  const projects = [
+    {
+      id: "pC", name: "ИТСБ", columns: cols("done"),
+      tasks: [
+        task("c1", "to-do", "u-bat", PAST, { labels: ["Strategic", "Infosys"] }),
+        task("c2", "to-do", "u-bat", null, { labels: ["Non-strategic"] }),
+        task("c3", "done", "u-sara", null, { labels: ["non strategic", "STRATEGIC "] }),
+      ],
+    },
+  ];
+  const p = buildTaskProgress(projects, members, NOW);
+  assert.deepEqual(p.bySystem.map((r) => r.name), ["Infosys", NO_SYSTEM_LABEL]);
+  assert.equal(p.bySystem.find((r) => r.key === NO_SYSTEM_KEY).total, 2); // c2 and c3
+  assert.deepEqual(systemOptions(toTaskItems(projects, members, NOW)).map((o) => o.key), ["Infosys", NO_SYSTEM_KEY]);
+});
+
+test("rejects dropping a real system whose name only contains the word (e.g. «Strategic planning app»)", () => {
+  assert.equal(isCategoryLabel("Strategic planning app"), false);
+  assert.equal(isCategoryLabel("Infosys"), false);
+  assert.equal(isCategoryLabel("Non-strategic"), true);
 });
 
 test("rejects counting a two-label task once in the summary", () => {
