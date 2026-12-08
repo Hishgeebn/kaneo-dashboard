@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LiveStatus } from "@/components/LiveStatus";
 import { UfeBand } from "@/components/UfeBand";
 
-const BUTTON = "flex h-[2.1em] items-center gap-[0.45em] rounded-full px-[1em] text-[1.28em] font-semibold text-white transition-colors";
+export const BUTTON = "flex h-[2.1em] items-center gap-[0.45em] rounded-full px-[1em] text-[1.28em] font-semibold text-white transition-colors";
 
 /**
  * The board head on the gradient (UfeBand): title, subtitle (what is filtered), the live dot, «Шинэчилсэн HH:mm», «× Бүгд рүү» back to the whole
@@ -14,12 +14,15 @@ export function TvTopBar({
   subtitle,
   clearHref,
   listHref = "/tasks?tv=0",
+  children,
 }: {
   title?: string;
   updatedAt?: string;
   subtitle?: string;
   clearHref?: string;
   listHref?: string;
+  /** Extra controls (the Excel export) right before «Жагсаалтаар харах». */
+  children?: React.ReactNode;
 }) {
   return (
     <UfeBand title={title} subtitle={subtitle}>
@@ -37,6 +40,7 @@ export function TvTopBar({
               Бүгд рүү
             </Link>
           )}
+          {children}
           <Link href={listHref} className={`${BUTTON} bg-white/10 ring-1 ring-white/25 hover:bg-white/20`}>
             <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
               <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />

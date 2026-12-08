@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { BOX, SELECT } from "./field-classes";
 
 type Option = { key: string; name: string };
-
-const BOX = "flex h-14 min-w-0 flex-col justify-center rounded-[10px] border border-home-line bg-raised px-3 focus-within:border-home-blue focus-within:ring-2 focus-within:ring-home-blue/30";
-const SELECT = "w-full min-w-0 cursor-pointer truncate bg-transparent text-[15px] font-bold text-home-ink focus:outline-none";
 
 /**
  * Project and person filters: a plain GET form, so the choice goes into the URL as ?project=…&assignee=… (the link

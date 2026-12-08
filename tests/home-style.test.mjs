@@ -38,7 +38,7 @@ const TASKS_FILES = [
   ...["TvShell", "TvTopBar", "TvFilterBar", "TvHero", "TvLanes", "TvLate", "TvPeople", "TvPersonTasks", "TvSystems", "Rotator", "PersonMenu", "StackBar", "Avatar"].map(
     (n) => `src/components/tv/${n}.tsx`,
   ),
-  ...["UfeBand", "Segmented", "Card", "TaskRow", "StatusSelect", "AssigneeCards", "LateList", "PeopleSummary", "ProjectProgress", "TaskSummary", "TaskFilters", "TasksHeader", "BoardBackground"].map(
+  ...["UfeBand", "Segmented", "Card", "TaskRow", "StatusSelect", "AssigneeCards", "LateList", "PeopleSummary", "ProjectProgress", "TaskSummary", "TaskFilters", "TasksHeader", "BoardBackground", "ExportForm"].map(
     (n) => `src/components/${n}.tsx`,
   ),
 ];

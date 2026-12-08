@@ -11,6 +11,7 @@ import {
   buildTaskProgress,
   filterHref,
   lateTasks,
+  monthOptions,
   NO_SYSTEM_KEY,
   systemOptions,
   toTaskItems,
@@ -22,6 +23,7 @@ import { AssigneeCards } from "@/components/AssigneeCards";
 import { LateList } from "@/components/LateList";
 import { PeopleSummary } from "@/components/PeopleSummary";
 import { Card } from "@/components/Card";
+import { ExportForm } from "@/components/ExportForm";
 import { ProjectProgress } from "@/components/ProjectProgress";
 import { TaskFilters } from "@/components/TaskFilters";
 import { TaskSummary } from "@/components/TaskSummary";
@@ -83,6 +85,7 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
   const projectId = project?.id ?? "";
   const assignee = person?.key ?? "";
   const system = chosenSystem?.key ?? "";
+  const months = monthOptions(all);
 
   const progress = buildTaskProgress(projects, members, now, { projectId, assignee, system });
   // Subtask links only change nesting and the «2/5 дууссан» counts; totals never depend on them.
@@ -117,7 +120,9 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
           subtitle={subtitle}
           clearHref={system ? "/tasks" : undefined}
           listHref={filterHref({ project: projectId, assignee, system, tv: "0" })}
-        />
+        >
+          <ExportForm tv months={months} project={projectId} assignee={assignee} system={system} />
+        </TvTopBar>
         <TvFilterBar
           projects={projects.map(({ id, name }) => ({ id, name }))}
           people={options}
@@ -170,6 +175,7 @@ export default async function Page({ searchParams }: PageProps<"/tasks">) {
         systemName={chosenSystem?.name}
         desktop
       />
+      <ExportForm months={months} project={projectId} assignee={assignee} system={system} />
       {systemTasks && chosenSystem ? (
         systemTasks.total === 0 ? (
           <Message title="Энэ системд ажил алга">Шүүлтүүрийг цэвэрлээд бүх ажлыг харна уу.</Message>

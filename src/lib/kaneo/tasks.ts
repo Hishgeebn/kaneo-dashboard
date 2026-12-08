@@ -44,6 +44,7 @@ export async function getWorkspaceTasks(): Promise<{
         userId: t.userId,
         assigneeName: t.assigneeName,
         dueDate: t.dueDate,
+        createdAt: t.createdAt,
         labels: t.labels.map((l) => l.name),
       })),
     })),

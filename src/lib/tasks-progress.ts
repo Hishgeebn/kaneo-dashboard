@@ -33,6 +33,8 @@ export type ProgressTask = {
   assigneeName?: string | null;
   /** ISO date-time, if the task has a due date. */
   dueDate: string | null;
+  /** ISO date-time the task was created (Kaneo's `createdAt`); optional so older fixtures stay valid. */
+  createdAt?: string | null;
   /** Names of the task's Kaneo labels: UFE's systems («Mobile App», «Infosys»…), plus «Strategic» / «Non-strategic» (dropped, see isCategoryLabel). */
   labels?: string[];
 };
@@ -53,6 +55,8 @@ export type TaskFilter = {
   assignee?: string | null;
   /** Only tasks with this label name, or `NO_SYSTEM_KEY` for tasks without labels. An unknown value is ignored. */
   system?: string | null;
+  /** Only tasks created in this Ulaanbaatar month ("YYYY-MM", see `ubMonth`). */
+  month?: string | null;
 };
 
 export type TaskItem = {
@@ -71,6 +75,7 @@ export type TaskItem = {
   /** Whole Ulaanbaatar calendar days past the due date (at least 1 when overdue, otherwise 0). */
   daysLate: number;
   dueDate: Date | null;
+  createdAt: Date | null;
   assigneeKey: string;
   assigneeName: string;
   /** Label names (systems); empty = «Системгүй». */
@@ -134,6 +139,16 @@ const DAY_MS = 86_400_000;
 /** Ulaanbaatar is UTC+8 all year (no daylight saving). */
 const UB_OFFSET_MS = 8 * 3_600_000;
 const ubDay = (t: number) => Math.floor((t + UB_OFFSET_MS) / DAY_MS);
+/** "YYYY-MM" of a moment in Ulaanbaatar time. */
+export const ubMonth = (d: Date) => new Date(d.getTime() + UB_OFFSET_MS).toISOString().slice(0, 7);
+/** "YYYY-MM-DD" in Ulaanbaatar time, "" without a date. */
+const ubDate = (d: Date | null) => (d ? new Date(d.getTime() + UB_OFFSET_MS).toISOString().slice(0, 10) : "");
+/** A valid `?month=` value: "YYYY-MM" with month 01–12. */
+export const isMonth = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const validDate = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : null;
+};
 
 /** Every non-archived task of every project as a flat list, with done / overdue / assignee decided. */
 export function toTaskItems(projects: ProgressProject[], members: ProgressMember[], now: Date): TaskItem[] {
@@ -147,8 +162,7 @@ export function toTaskItems(projects: ProgressProject[], members: ProgressMember
 
       const column = columns.get(task.status);
       const done = column?.isFinal === true; // never decided from the slug or name
-      const due = task.dueDate ? new Date(task.dueDate) : null;
-      const dueDate = due && !Number.isNaN(due.getTime()) ? due : null;
+      const dueDate = validDate(task.dueDate);
       const overdue = !done && dueDate !== null && dueDate.getTime() < now.getTime();
       const person = task.userId
         ? { key: task.userId, name: names.get(task.userId) ?? (task.assigneeName?.trim() || UNKNOWN_ASSIGNEE_LABEL) }
@@ -171,6 +185,7 @@ export function toTaskItems(projects: ProgressProject[], members: ProgressMember
           dueDate.getTime() >= now.getTime() &&
           dueDate.getTime() - now.getTime() <= DUE_SOON_HOURS * 3_600_000,
         dueDate,
+        createdAt: validDate(task.createdAt),
         assigneeKey: person.key,
         assigneeName: person.name,
         labels: [...new Set(task.labels ?? [])].filter((name) => !isCategoryLabel(name)), // systems only
@@ -276,14 +291,7 @@ export function buildTaskProgress(
   now: Date,
   filter: TaskFilter = {},
 ): TaskProgress {
-  const all = toTaskItems(projects, members, now);
-  const system = systemOptions(all).some((s) => s.key === filter.system) ? filter.system : null;
-  const items = all.filter(
-    (t) =>
-      (!filter.projectId || t.projectId === filter.projectId) &&
-      (!filter.assignee || t.assigneeKey === filter.assignee) &&
-      (!system || (system === NO_SYSTEM_KEY ? t.labels.length === 0 : t.labels.includes(system))),
-  );
+  const items = filterTasks(toTaskItems(projects, members, now), filter);
 
   const byProject = projects
     .map((p) => ({ id: p.id, name: p.name, ...totals(items.filter((t) => t.projectId === p.id)) }))
@@ -297,6 +305,52 @@ export function buildTaskProgress(
     .sort((a, b) => b.open - a.open || b.total - a.total || a.name.localeCompare(b.name));
 
   return { summary: totals(items), byProject, bySystem: bySystem(items), byAssignee };
+}
+
+/** The tasks of `all` that match `filter`; a `system` that is no option of `all` is ignored. */
+export function filterTasks(all: readonly TaskItem[], filter: TaskFilter = {}): TaskItem[] {
+  const system = systemOptions(all).some((s) => s.key === filter.system) ? filter.system : null;
+  return all.filter(
+    (t) =>
+      (!filter.projectId || t.projectId === filter.projectId) &&
+      (!filter.assignee || t.assigneeKey === filter.assignee) &&
+      (!system || (system === NO_SYSTEM_KEY ? t.labels.length === 0 : t.labels.includes(system))) &&
+      (!filter.month || (t.createdAt !== null && ubMonth(t.createdAt) === filter.month)),
+  );
+}
+
+/** The months to export: each Ulaanbaatar month some task was created in, newest first («2026 оны 12 сар»). */
+export function monthOptions(items: readonly TaskItem[]): { key: string; name: string }[] {
+  const keys = [...new Set(items.flatMap((t) => (t.createdAt ? [ubMonth(t.createdAt)] : [])))].sort().reverse();
+  return keys.map((key) => ({ key, name: `${key.slice(0, 4)} оны ${Number(key.slice(5))} сар` }));
+}
+
+export const EXPORT_HEADERS = ["Төсөл", "№", "Ажил", "Үндсэн ажил", "Хариуцагч", "Систем", "Төлөв", "Дууссан", "Үүсгэсэн", "Он", "Сар", "Дуусах хугацаа", "Хоцорсон хоног"];
+
+/** The Excel sheet: EXPORT_HEADERS, then one row per task (a subtask names its parent from `all`), by project then number. */
+export function exportRows(items: readonly TaskItem[], all: readonly TaskItem[], parentOf: Record<string, string>): (string | number)[][] {
+  const byId = new Map(all.map((t) => [t.id, t]));
+  const rows = [...items]
+    .sort((a, b) => a.projectName.localeCompare(b.projectName) || (a.number ?? 0) - (b.number ?? 0))
+    .map((t) => {
+      const month = t.createdAt ? ubMonth(t.createdAt) : "";
+      return [
+        t.projectName,
+        t.number ?? "",
+        t.title,
+        byId.get(parentOf[t.id] ?? "")?.title ?? "",
+        t.assigneeName,
+        t.labels.join(", "),
+        t.columnName,
+        t.done ? "Тийм" : "Үгүй",
+        ubDate(t.createdAt),
+        month ? Number(month.slice(0, 4)) : "",
+        month ? Number(month.slice(5)) : "",
+        ubDate(t.dueDate),
+        t.daysLate,
+      ];
+    });
+  return [EXPORT_HEADERS, ...rows];
 }
 
 /** A person's (or a system's) tasks with their counts: open work first (late, then nearest due), then done. */
