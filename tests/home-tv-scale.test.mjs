@@ -117,7 +117,6 @@ const tileLabels = (source) => [...source.matchAll(/<Tile label="([^"]+)"/g)].ma
 test("renders Ирсэн, Зөвшөөрсөн, Татгалзсан, Шийдвэрлээгүй and no Дундаж tile", () => {
   assert.deepEqual(tileLabels(read("src/components/HomeHero.tsx")), ["Ирсэн", "Зөвшөөрсөн", "Татгалзсан", "Шийдвэрлээгүй"]);
   assert.match(read("src/app/page.tsx"), /<HomeHero kpi=\{data\.kpi\} open=\{data\.open\.total\}/);
-  assert.match(read("src/components/DecidedBy.tsx"), /<Ring parts=\{decided\.parts\} total=\{decided\.total\} \/>/);
 });
 
 test("rejects the label Шийдвэрлэсэн on a tile", () => {
@@ -146,12 +145,23 @@ test("rejects the earlier small sizes (3.25em tile numbers, 0.9em / 1.16em capti
   assert.ok(emSizes(before).some((s) => s < 1.1));
 });
 
-test("«Хүсэлт хэрхэн шийдэгдсэн бэ?» fills the right column with a ring of every request, the total in its middle", () => {
+/** The groups a DecidedBy source draws: [title, total] per `<Group …>`. */
+const decidedGroups = (source) => [...source.matchAll(/<Group title=\{?("[^"]*"|`[^`]*`)\}? total=\{([^}]+)\}/g)].map((m) => [m[1], m[2]]);
+
+test("«Хүсэлт хэрхэн шийдэгдсэн бэ?» fills the right column with two groups, each its own total: decided in the period, waiting now", () => {
   const card = read("src/components/DecidedBy.tsx");
   assert.match(card, /<section aria-label="Хүсэлт хэрхэн шийдэгдсэн бэ\?" className="[^"]*\bflex-1\b/);
-  assert.match(card, /<Ring parts=\{decided\.parts\} total=\{decided\.total\} \/>/);
+  assert.deepEqual(decidedGroups(card), [["`Сүүлийн ${period} шийдэгдсэн`", "decided.closed"], ['"Одоо хүлээгдэж буй"', "decided.open"]]);
   assert.match(read("src/lib/dashboard.ts"), /decided: bot && requestSplit\(bot, open\.total\)/); // same open total as the tile
-  assert.match(card, /<span className="text-\[3\.6em\][^"]*">\{total\}<\/span>/);
+  assert.match(read("src/app/page.tsx"), /<DecidedBy decided=\{data\.decided\} period=\{PERIODS\[data\.period\]\.within\} \/>/); // «1 сард»
+  assert.match(card, /<span className="text-\[2\.3em\][^"]*">\{total\}<\/span>/); // each group's total, big
+});
+
+test("rejects one ring of the period's decided plus the open now (the TV of 2026-12-21: «110 шийдсэн + нээлттэй»)", () => {
+  const ring = '<Ring parts={decided.parts} total={decided.total} /><span>шийдсэн +<br />нээлттэй</span>';
+  assert.deepEqual(decidedGroups(ring), []);
+  const card = read("src/components/DecidedBy.tsx");
+  assert.doesNotMatch(card, /total=\{decided\.total\}|шийдсэн \+/);
 });
 
 test("rejects the weekly chart on home: no FlowChart in the page and its file is gone", () => {
