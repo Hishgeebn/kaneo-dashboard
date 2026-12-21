@@ -109,6 +109,8 @@ export type SplitPart = {
   key: "ai" | "person" | "lapsed" | "cancelled" | "open" | "groups" | "approved" | "student";
   label: string;
   count: number;
+  /** closed = decided or cancelled in the period; open = waiting now. Never added up on the TV (see requestSplit). */
+  group: "closed" | "open";
 };
 
 /**
@@ -116,10 +118,11 @@ export type SplitPart = {
  * decided (staff, a Kaneo card move, a parent), the parent's consent never came (the system closed it: no one decided),
  * cancelled (by the student, or by Azaa on a №10 grade that cannot improve); then open: the office's own (`open`, the
  * tile's), and with a newer backend the rest of the open apart - №10s waiting for a group, approved and waiting for
- * InfoSys, waiting on the student - so no open request drops out of the ring (7883d9f's «every request»). It is not
- * «Ирсэн» and cannot be: decisions include older arrivals and the open are all-time (an exact split needs an arrival
- * cohort from the backend), so the ring says «шийдсэн + нээлттэй». Rule refusals stay out, as in homeTiles.
- * `decided_by.auto` holds the lapsed ones too (no person), so they move out of Azaa AI.
+ * InfoSys, waiting on the student - so no open request drops out (7883d9f's «every request»). The two are different
+ * populations - decisions include older arrivals and the open are all-time - so the TV shows them as two groups with
+ * their own totals (`group`, хэрэглэгчийн шийдвэр 2026-12-21: one ring of «шийдсэн + нээлттэй» confused), never one
+ * sum. Rule refusals stay out, as in homeTiles. `decided_by.auto` holds the lapsed ones too (no person), so they move
+ * out of Azaa AI. With the split the office's own open are «Алба шийдэх»; an older backend's one open part is all open.
  */
 export function requestSplit(
   bot: ChatbotDashboard,
@@ -129,21 +132,23 @@ export function requestSplit(
   const lapsedCount = bot.rejection_reasons.find((r) => r.code === "consent_lapsed")?.count ?? 0;
   const lapsed = lapsedCount <= t.ai ? lapsedCount : 0; // shortcut: if the counts disagree, leave them in Azaa AI (sumCheck shows it)
   const parts: SplitPart[] = [
-    { key: "ai", label: "Azaa AI шийдсэн", count: t.ai - lapsed },
-    { key: "person", label: "Ажилтан шийдсэн", count: t.person },
-    { key: "lapsed", label: "Зөвшөөрөл ирээгүй", count: lapsed },
-    { key: "cancelled", label: "Цуцалсан", count: t.cancelled },
-    { key: "open", label: "Шийдвэрлээгүй", count: open },
+    { key: "ai", label: "Azaa AI шийдсэн", count: t.ai - lapsed, group: "closed" },
+    { key: "person", label: "Ажилтан шийдсэн", count: t.person, group: "closed" },
+    { key: "lapsed", label: "Зөвшөөрөл ирээгүй", count: lapsed, group: "closed" },
+    { key: "cancelled", label: "Цуцалсан", count: t.cancelled, group: "closed" },
+    { key: "open", label: bot.deciding_ids ? "Алба шийдэх" : "Шийдвэрлээгүй", count: open, group: "open" },
   ];
   // `open` is then only the office's own decisions (openBoard); the other open ones are parts of their own.
   if (bot.deciding_ids) {
-    if (bot.deciding_group_ids) parts.push({ key: "groups", label: GROUP_ROW, count: bot.totals.open_deciding_groups ?? bot.deciding_group_ids.length });
+    if (bot.deciding_group_ids) {
+      parts.push({ key: "groups", label: GROUP_ROW, count: bot.totals.open_deciding_groups ?? bot.deciding_group_ids.length, group: "open" });
+    }
     parts.push(
-      { key: "approved", label: "Бүртгэл хүлээж буй", count: bot.totals.open_approved ?? 0 },
-      { key: "student", label: "Оюутныг хүлээж буй", count: bot.totals.open_student ?? 0 },
+      { key: "approved", label: "Бүртгэл хүлээж буй", count: bot.totals.open_approved ?? 0, group: "open" },
+      { key: "student", label: "Оюутныг хүлээж буй", count: bot.totals.open_student ?? 0, group: "open" },
     );
   }
   const total = parts.reduce((n, p) => n + p.count, 0);
-  const closed = parts.slice(0, 4).reduce((n, p) => n + p.count, 0);
+  const closed = parts.filter((p) => p.group === "closed").reduce((n, p) => n + p.count, 0);
   return { parts, total, closed, open: total - closed, ruleRejected: t.ruleRejected };
 }

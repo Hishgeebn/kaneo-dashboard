@@ -10,10 +10,11 @@ import { openBoard } from "@/lib/open-requests";
 /** All dates are grouped by Ulaanbaatar local time. */
 const ub = { in: tz("Asia/Ulaanbaatar") };
 
+/** `within`: the label as «Сүүлийн … шийдэгдсэн» says it (dative). */
 export const PERIODS = {
-  "7d": { label: "7 хоног", days: 7 },
-  "1m": { label: "1 сар", days: 30 },
-  "6m": { label: "6 сар", days: 182 },
+  "7d": { label: "7 хоног", within: "7 хоногт", days: 7 },
+  "1m": { label: "1 сар", within: "1 сард", days: 30 },
+  "6m": { label: "6 сар", within: "6 сард", days: 182 },
 } as const;
 export type PeriodKey = keyof typeof PERIODS;
 
@@ -51,7 +52,7 @@ export async function getDashboard(period: PeriodKey) {
       chatbotMismatch: bot ? sumCheck(bot) : null,
     },
     today: bot ? officeToday(bot.today) : todayOf(kaneo, now),
-    /** Every request that reached the office by how it ended (requestSplit), adding up to «Ирсэн»; null without the API. */
+    /** The period's decided and cancelled, and every request open now, as two groups (requestSplit); null without the API. */
     decided: bot && requestSplit(bot, open.total),
     /** The four tiles; without the API the cards give arrived / approved (done) / rejected, and no split or cancelled. */
     kpi: tiles ?? {

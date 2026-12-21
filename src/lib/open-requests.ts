@@ -19,11 +19,12 @@ export type OpenRow = {
   number: number | null;
   /** Chatbot request id (the staff page's and the scripts' #); null for a card the chatbot did not make. */
   requestId: number | null;
+  /** The request type without its «№N» (the row starts with the request's #id). */
   type: string;
   status: string;
-  /** Staff member holding a Kaneo card. */
+  /** Staff member holding a Kaneo card; null when the API names the office the request waits at. */
   assignee: string | null;
-  /** Office holding a chatbot request (an office, not a person). */
+  /** Office the request waits at (API `open_offices`, or a late one's office), else the card's «Батлах дараалал». */
   office: string | null;
   overdue: boolean;
   /** Open, not late yet, due within 72 h (amber on the TV). */
@@ -56,6 +57,11 @@ export function approvalChain(description: string | null): string | null {
   return m ? m[1].trim() : null;
 }
 
+/** A type without its leading number: "№4.1 Чөлөө" → "Чөлөө". */
+function withoutNumber(type: string) {
+  return type.replace(/^№\s*[\d.]+\s*/, "");
+}
+
 function kaneoRow(r: StudentRequest, now: Date): OpenRow {
   const late = isOverdue(r, now);
   const daysLeft = r.dueAt ? differenceInCalendarDays(r.dueAt, now, ub) : null;
@@ -63,7 +69,7 @@ function kaneoRow(r: StudentRequest, now: Date): OpenRow {
     key: `${r.number}-${r.createdAt.getTime()}`,
     number: r.number,
     requestId: r.botId,
-    type: r.type,
+    type: withoutNumber(r.type),
     status: r.status,
     assignee: r.assignee,
     // No staff member on the card yet: name who approves it instead of «Хариуцагчгүй».
@@ -111,8 +117,12 @@ export function openBoard(
   const lateGroups = listed.filter((o) => groups.has(o.request_id)).length;
   const late = new Map(listed.filter((o) => !groups.has(o.request_id)).map((o) => [o.request_id, o]));
   const openCards = botCards.filter((r) => r.outcome === "open" && (!deciding || (r.botId !== null && deciding.has(r.botId))));
+  const offices = new Map((bot?.open_offices ?? []).map((o) => [o.request_id, o.office]));
   const cardRows = openCards.map((r): OpenRow => {
-    const row = kaneoRow(r, now);
+    const card = kaneoRow(r, now);
+    // Where it waits, not who has the card (хэрэглэгчийн шийдвэр, 2026-12-21); an older backend keeps the person.
+    const where = r.botId === null ? undefined : offices.get(r.botId);
+    const row = where === undefined ? card : { ...card, assignee: null, office: where };
     const o = r.botId === null ? undefined : late.get(r.botId);
     if (o) return { ...row, overdue: true, soon: false, due: format(new Date(o.due), "MM/dd", ub), dueText: `${Math.max(1, o.days_late)} хоног хэтэрсэн`, dueMs: new Date(o.due).getTime() };
     // shortcut: API lists max 50 late; past that a card's own due date decides, exact once the backend lists all open ids
@@ -127,7 +137,7 @@ export function openBoard(
         key: `bot-${o.request_id}`,
         number: null,
         requestId: o.request_id,
-        type: `№${o.number} ${o.title}`,
+        type: o.title,
         status: "Чатбот",
         assignee: null,
         office: o.office,

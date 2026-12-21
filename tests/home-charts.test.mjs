@@ -160,6 +160,26 @@ test("the ring keeps every open request: the office's own, the №10 groups, the
   assert.equal(split.total, split.closed + split.open);
 });
 
+test("two groups, each adding up to its own total: the period's decided and cancelled (47), what waits now (63)", () => {
+  // The TV on 12-21: one ring said «110 шийдсэн + нээлттэй».
+  const bot = feed({
+    totals: { ...FEED.totals, open: 63, open_deciding: 44, open_deciding_groups: 40, open_approved: 12, open_student: 7 },
+    deciding_ids: Array.from({ length: 44 }, (_, i) => i + 1),
+    deciding_group_ids: Array.from({ length: 40 }, (_, i) => i + 5),
+  });
+  const split = requestSplit(bot, 4);
+  const group = (g) => split.parts.filter((p) => p.group === g);
+  assert.deepEqual(group("closed").map((p) => p.key), ["ai", "person", "lapsed", "cancelled"]);
+  assert.deepEqual(group("open").map((p) => [p.label, p.count]), [["Алба шийдэх", 4], ["№10 групп хүлээж буй", 40], ["Бүртгэл хүлээж буй", 12], ["Оюутныг хүлээж буй", 7]]);
+  assert.equal(group("closed").reduce((n, p) => n + p.count, 0), split.closed);
+  assert.equal(split.open, 63);
+});
+
+test("rejects «Алба шийдэх» for an older backend's one open part: it holds every open request, so it stays «Шийдвэрлээгүй»", () => {
+  const split = requestSplit(FEED, FEED.totals.open);
+  assert.deepEqual(split.parts.filter((p) => p.group === "open").map((p) => p.label), ["Шийдвэрлээгүй"]);
+});
+
 test("rejects a ring of the office's open only (an older backend has no other open parts: all open is `open`)", () => {
   const split = requestSplit(FEED, FEED.totals.open);
   assert.equal(split.parts.length, 5);

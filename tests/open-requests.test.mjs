@@ -63,7 +63,7 @@ test("adds chatbot late requests in due order and counts chatbot backlog in tota
   assert.equal(board.total, 12); // 2 Kaneo + 10 chatbot
   assert.equal(board.overdue, 3); // 1 Kaneo + 2 chatbot
   const first = board.rows[0];
-  assert.equal(first.type, "№12 Тодорхойлолт");
+  assert.equal(first.type, "Тодорхойлолт"); // the row starts «#7»: no «№12» before the title
   assert.equal(first.office, "Сургалтын алба");
   assert.equal(first.assignee, null);
   assert.equal(first.status, "Чатбот");
@@ -348,4 +348,22 @@ test("rejects a card without the line (or with an empty one): no chain, so the r
   const row = openBoard([req(1, { assignee: null })], null, NOW).rows[0];
   assert.equal(row.assignee ?? row.office, null);
   assert.match(read("src/components/OpenRequests.tsx"), /r\.assignee \?\? r\.office \?\? "Хариуцагчгүй"/);
+});
+
+// ---- where an open request waits (API `open_offices`, хэрэглэгчийн шийдвэр 2026-12-21) ----
+test("a row names the office the request waits at, not the person on its card, and its type without «№N»", () => {
+  const b = { ...split(), open_offices: [{ request_id: 101, office: "Сургалтын алба" }, { request_id: 102, office: "Нягтлан" }] };
+  const cards = [
+    card(1, 101, { assignee: "Азжаргал", type: "№6 Хөтөлбөр хооронд шилжих" }),
+    card(2, 102, { assignee: "Азжаргал", type: "№4.1 Чөлөө" }),
+  ];
+  const shown = openBoard([], b, NOW, cards).rows.map((r) => [r.requestId, r.type, r.assignee ?? r.office ?? "Хариуцагчгүй"]);
+  assert.deepEqual(shown, [[101, "Хөтөлбөр хооронд шилжих", "Сургалтын алба"], [102, "Чөлөө", "Нягтлан"]]);
+});
+
+test("rejects dropping the person without an office: an older backend, or a card the API does not list, keeps the assignee", () => {
+  const cards = [card(1, 101, { assignee: "Азжаргал" }), card(2, 102, { assignee: "Азжаргал" })];
+  const owners = (b) => openBoard([], b, NOW, cards).rows.map((r) => r.assignee ?? r.office);
+  assert.deepEqual(owners(split()), ["Азжаргал", "Азжаргал"]); // no open_offices
+  assert.deepEqual(owners({ ...split(), open_offices: [{ request_id: 101, office: "Сургалтын алба" }] }), ["Сургалтын алба", "Азжаргал"]);
 });

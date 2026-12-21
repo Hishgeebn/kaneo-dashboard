@@ -30,6 +30,10 @@ test("the contract's response shape parses", () => {
   const offices = [{ office: "Сургалтын алба", count: 3, groups: 1 }];
   assert.deepEqual(chatbotDashboardSchema.parse({ ...fixture, open_by_office: offices }).open_by_office, offices);
   assert.equal(parsed.open_by_office, undefined);
+  // and each open request's office by id
+  const at = [{ request_id: 42, office: "Сургалтын алба" }];
+  assert.deepEqual(chatbotDashboardSchema.parse({ ...fixture, open_offices: at }).open_offices, at);
+  assert.equal(parsed.open_offices, undefined);
 });
 
 test("an office the backend sends as null parses as «Тодорхойгүй», everywhere it appears", () => {
@@ -38,11 +42,13 @@ test("an office the backend sends as null parses as «Тодорхойгүй», 
     ...fixture,
     overdue: { open: [late], by_office: [{ office: null, open_overdue: 1, closed_late: 0 }] },
     open_by_office: [{ office: null, count: 1, groups: 0 }],
+    open_offices: [{ request_id: late.request_id, office: null }],
   };
   const parsed = chatbotDashboardSchema.parse(answer); // before: a ZodError, and the TV on Kaneo only
   assert.equal(parsed.overdue.open[0].office, "Тодорхойгүй");
   assert.equal(parsed.overdue.by_office[0].office, "Тодорхойгүй");
   assert.equal(parsed.open_by_office[0].office, "Тодорхойгүй");
+  assert.equal(parsed.open_offices[0].office, "Тодорхойгүй");
   // and it renders: the late row and the office card name it
   assert.equal(openBoard([], parsed, new Date("2026-12-18T04:00:00Z")).rows[0].office, "Тодорхойгүй");
   assert.deepEqual(officeRows(parsed), [{ office: "Тодорхойгүй", count: 1, overdue: 1 }]);
