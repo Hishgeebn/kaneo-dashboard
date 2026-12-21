@@ -83,7 +83,7 @@ function tone(r: OpenRow) {
   return { text: "text-home-muted", dot: "bg-home-muted" };
 }
 
-/** The original row: «#number type» and the lateness on top, then who holds it, the Kaneo status pill and the due date. */
+/** The original row: «#id type» and the lateness on top, then the office it waits at (or who holds it), the Kaneo status pill and the due date. */
 function Row({ r }: { r: OpenRow }) {
   const owner = r.assignee ?? r.office ?? "Хариуцагчгүй";
   const t = tone(r);

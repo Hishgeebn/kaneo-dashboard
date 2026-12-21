@@ -75,6 +75,8 @@ export const chatbotDashboardSchema = z.object({
   deciding_group_ids: z.array(z.number().int()).optional(),
   /** Every open request by who must act on it now, most first; `groups` = of them the №10s waiting for a group. Newer backends only. */
   open_by_office: z.array(z.object({ office, count, groups: count })).optional(),
+  /** Each open request's office, the same as `open_by_office` counts it in (the list shows it, not the card's person). Newer backends only. */
+  open_offices: z.array(z.object({ request_id: z.number().int(), office })).optional(),
 });
 
 export type ChatbotDashboard = z.infer<typeof chatbotDashboardSchema>;
